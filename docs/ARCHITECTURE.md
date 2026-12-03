@@ -54,7 +54,7 @@ O aplicativo adota os princípios da **Clean Architecture**, dividindo o código
 - **DataSources**:
   - `Local`: `AppDatabase` gerencia o SQLite com controle formal de migrations sequenciais versionadas. DataSources locais executam consultas parametrizadas e transações atômicas.
   - `Remote`: `SupabaseSyncDataSource` interage com o backend Supabase (PostgreSQL) usando autenticação JWT e chamadas PostgREST.
-  - `External`: `OpenFoodFactsApi` consome a API pública do Open Food Facts para produtos brasileiros com timeouts e fallbacks.
+  - `External`: `OscbrGtinApi` consulta a base nacional brasileira primeiro e `OpenFoodFactsApi` atua como fallback internacional, ambos com timeouts e tratamento de falhas.
 - **Models / DTOs**: Serialização e desserialização (`toMap`, `fromMap`, `toJson`, `fromJson`) garantindo tipagem forte entre o banco e o domínio.
 - **Repository Implementations**: Orquestram consultas locais prioritárias e adicionam eventos na fila de sincronização (`sync_queue`).
 
@@ -72,7 +72,7 @@ O aplicativo adota os princípios da **Clean Architecture**, dividindo o código
 
 Optou-se pelo uso de **SQLite através de `sqflite` com Migrations Versionadas**, ao invés de Drift com `sqlite3_flutter_libs`:
 1. **Estabilidade e Ciclo de Vida**: No ecossistema atual do Flutter, `sqlite3_flutter_libs` entrou em estado `eol` (end of life), enquanto `sqflite` utiliza a implementação nativa de SQLite do Android, garantindo máxima performance e suporte contínuo.
-2. **Controle Rigoroso de Migrações**: Migrações SQL puras em arquivos controlados (`schema_migrations.dart`) executadas incrementalmente no evento `onUpgrade`, sem risco de perda de dados locais.
+2. **Controle Rigoroso de Migrações**: Migrações Dart versionadas (`migration_v1.dart`, `migration_v2.dart`, orquestradas por `schema_migrations.dart`) executadas incrementalmente no evento `onUpgrade`, sem risco de perda de dados locais.
 3. **Testabilidade Rápida**: Ausência de dependência de `build_runner` elimina atrasos de compilação contínua e conflitos de código gerado em branches de desenvolvimento.
 4. **Isolamento de Domínio**: As entidades de domínio permanecem puras e desacopladas dos geradores de código.
 
@@ -81,12 +81,13 @@ Optou-se pelo uso de **SQLite através de `sqflite` com Migrations Versionadas**
 ## 4. Backend Central e Sincronização
 
 - **Backend**: Supabase (PostgreSQL 15+).
-- **Segurança**: Row Level Security (RLS) habilitado em todas as tabelas. As permissões de acesso e escrita são validadas pelo PostgreSQL no servidor via claims do JWT.
-- **Sincronização Bidirecional com Outbox Pattern**:
-  1. Qualquer operação local (INSERT, UPDATE, DELETE) grava imediatamente no SQLite e insere um registro na tabela `sync_queue`.
-  2. O serviço de sincronização observa a conectividade (`connectivity_plus`) e executa processamento em lote.
-  3. A resolução de conflito adota **Last-Write-Wins (LWW)** baseado no timestamp `updated_at`, preservando operações locais ainda não sincronizadas.
-  4. Operações utilizam IDs UUID estáveis, tornando toda sincronização idempotente (reenvios acidentais não duplicam linhas no banco).
+- **Segurança**: Row Level Security (RLS) habilitado em todas as tabelas. As permissões são validadas no PostgreSQL via `auth.uid()` e funções `SECURITY DEFINER` `public.is_active_user()` / `public.is_admin()`, que consultam `public.users`.
+- **Sincronização com Outbox Pattern**:
+  1. Toda mutação grava no SQLite e enfileira um evento atômico em `sync_queue`; eventos da mesma entidade são coalescidos (`UNIQUE(entity_name, entity_id)`).
+  2. `syncNow()` é single-flight, observa conectividade, usa timer periódico e aplica backoff exponencial com jitter em falhas.
+  3. O push sanitiza campos locais (hash de senha, token de sessão, `synced_at`) e usa LWW condicional por `updated_at`.
+  4. O pull é incremental por cursor e ignora entidades com eventos locais pendentes; exclusões de validade são UPDATE `status='deleted'`, enquanto produtos usam DELETE remoto.
+  5. IDs UUID estáveis mantêm a operação idempotente.
 
 ---
 

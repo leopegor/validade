@@ -247,3 +247,16 @@ O banco de dados SQLite local utiliza um versionador sequencial (`schema_migrati
 - Toda alteração estrutural futura (novas colunas, novos índices, novas tabelas) deve ser adicionada como uma nova função de migração incrementando a versão (`v2`, `v3`, etc.).
 - Nunca são executadas instruções `DROP TABLE` em upgrades de produção.
 - O histórico de migrações garante que o app possa ser atualizado sem perda de dados locais pendentes de sincronização.
+
+
+---
+
+## Atualização da Migração v2 (2026-11-19)
+
+- `users`: colunas locais `session_token_hash` e `session_expires_at`; `password_hash` usa PBKDF2-SHA256 versionado e **nunca** é enviado ao Supabase.
+- `sync_queue`: `next_attempt_at` para backoff e índice único `idx_sync_queue_entity(entity_name, entity_id)`; eventos da mesma entidade são coalescidos.
+- `notification_events` (local): `id`, `user_id`, `record_id`, `band_key`, `event_key`, `created_at`, com `UNIQUE(user_id, record_id, band_key, event_key)`.
+- `app_configurations` (localSQL + PostgreSQL): `key`, `value`, `updated_at`; seeds `notification_frequency=band_entry` e `digest_preferred_hour=08:00`.
+- `expiration_records.status` aceita `active`, `closed` e `deleted`; `deleted` é aplicado por soft delete local e replicado como UPDATE remoto.
+- Seeds usam UUIDs fixos válidos; entidades criadas pelo cliente usam UUID v4.
+- A migration v2 remove usuários demo antigos **somente** quando não possuem registros de validade.

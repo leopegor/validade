@@ -31,7 +31,7 @@ lib/
 
 O aplicativo pode funcionar em modo 100% offline local ou integrado ao Supabase.
 
-Para configurar as credenciais do Supabase, crie um arquivo `.env` na raiz ou passe via argumentos `--dart-define`:
+Para configurar as credenciais do Supabase, passe via argumentos `--dart-define` (o projeto não usa `flutter_dotenv`):
 
 ```bash
 flutter run --dart-define=SUPABASE_URL=https://seu-projeto.supabase.co \
@@ -39,6 +39,17 @@ flutter run --dart-define=SUPABASE_URL=https://seu-projeto.supabase.co \
 ```
 
 Se as variáveis não forem informadas, o aplicativo opera normalmente em **Modo Local Offline**, armazenando todos os dados no SQLite local e mantendo a fila de sincronização pronta para quando o backend for acoplado.
+
+A consulta nacional de GTIN usa a API OSCBR. Passe um token de leitura ou usuário/senha via `--dart-define`:
+```bash
+flutter run --dart-define=OSCBR_TOKEN=seu-token
+# ou
+flutter run --dart-define=OSCBR_USERNAME=seu-usuario \
+            --dart-define=OSCBR_PASSWORD=sua-senha
+```
+Use token de leitura e jamais commite credenciais. Valores passados por `--dart-define` ficam embutidos no binário.
+
+A leitura de código de barras usa a câmera do dispositivo e exige permissão de câmera no Android. A captura é acionada por botão. A data de validade é selecionada no calendário do cadastro do lote.
 
 ---
 
@@ -56,12 +67,24 @@ flutter analyze
 ```
 
 ### 4.3. Execução dos Testes
-Executa a bateria de testes unitários e de integração:
+Executa a suíte unitária (sem Supabase ou dispositivo):
 ```bash
 flutter test
 ```
 
-### 4.4. Execução no Emulador ou Dispositivo Físico
+### 4.4. Build Android (debug)
+```bash
+flutter build apk --debug
+```
+O app compila com Android SDK 36, `flutter_local_notifications: 22.3.1` e core library desugaring habilitado.
+
+### 4.5. Execução no Linux (desktop)
+```bash
+flutter run -d linux
+```
+No desktop, `initializeDatabaseFactory()` configura `sqflite_common_ffi` antes do `AppDatabase`. Notificações locais ficam desativadas fora de Android/iOS.
+
+### 4.6. Execução no Emulador ou Dispositivo Físico
 ```bash
 flutter run -d <device_id>
 ```

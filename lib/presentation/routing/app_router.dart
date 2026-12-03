@@ -1,0 +1,212 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../domain/entities/product.dart';
+import '../providers/auth_provider.dart';
+import '../screens/admin/admin_dashboard_screen.dart';
+import '../screens/auth/bootstrap_screen.dart';
+import '../screens/admin/alert_rules_screen.dart';
+import '../screens/admin/sector_management_screen.dart';
+import '../screens/admin/sync_management_screen.dart';
+import '../screens/admin/user_management_screen.dart';
+import '../screens/auth/login_screen.dart';
+import '../screens/auth/reset_password_screen.dart';
+import '../screens/dashboard/dashboard_screen.dart';
+import '../screens/expiration/alert_records_screen.dart';
+import '../screens/expiration/batch_expiration_register_screen.dart';
+import '../screens/expiration/expired_products_screen.dart';
+import '../screens/product/product_detail_screen.dart';
+import '../screens/product/product_form_screen.dart';
+import '../screens/product/product_list_screen.dart';
+import '../screens/profile/profile_screen.dart';
+import '../screens/scanner/scanner_screen.dart';
+import 'route_names.dart';
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final refresh = ValueNotifier(0);
+  ref.listen(authStateProvider, (_, _) => refresh.value++);
+  ref.listen(bootstrapRequiredProvider, (_, _) => refresh.value++);
+
+  final router = GoRouter(
+    initialLocation: RouteNames.dashboard,
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final authState = ref.read(authStateProvider);
+      final bootstrap = ref.read(bootstrapRequiredProvider);
+      final user = authState.asData?.value;
+      final isLoggedIn = user?.isActive == true;
+      final location = state.matchedLocation;
+
+      if (authState.isLoading ||
+          authState.hasError ||
+          (!isLoggedIn && (bootstrap.isLoading || bootstrap.hasError))) {
+        return location == RouteNames.startup ? null : RouteNames.startup;
+      }
+
+      if (!isLoggedIn && bootstrap.value == true) {
+        return location == RouteNames.bootstrap ? null : RouteNames.bootstrap;
+      }
+      if (location == RouteNames.startup || location == RouteNames.bootstrap) {
+        return isLoggedIn ? RouteNames.dashboard : RouteNames.login;
+      }
+
+      final isAuthScreen =
+          location == RouteNames.login ||
+          location == RouteNames.resetPassword ||
+          location == RouteNames.bootstrap;
+      if (!isLoggedIn && !isAuthScreen) return RouteNames.login;
+      if (isLoggedIn &&
+          (location == RouteNames.login ||
+              location == RouteNames.resetPassword)) {
+        return RouteNames.dashboard;
+      }
+
+      if (location.startsWith('/admin') &&
+          (user == null || !user.isAdmin || !user.isActive)) {
+        return RouteNames.dashboard;
+      }
+
+      final extra = state.extra;
+      if (location == RouteNames.batchExpirationRegister && extra is! Product) {
+        return RouteNames.productList;
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: RouteNames.startup,
+        builder: (context, state) => const _AuthStartupScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.bootstrap,
+        builder: (context, state) => const BootstrapScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.login,
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.resetPassword,
+        builder: (context, state) => const ResetPasswordScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.dashboard,
+        builder: (context, state) => const DashboardScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.scanner,
+        builder: (context, state) => const ScannerScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.productList,
+        builder: (context, state) => const ProductListScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.productDetail,
+        builder: (context, state) {
+          final id = state.pathParameters['id']!;
+          return ProductDetailScreen(productId: id);
+        },
+      ),
+      GoRoute(
+        path: RouteNames.productForm,
+        builder: (context, state) {
+          Product? initialProduct;
+          String? initialGtin;
+          bool continueToExpiration = false;
+
+          final extra = state.extra;
+          if (extra is Product) {
+            initialProduct = extra;
+          } else if (extra is Map<String, dynamic>) {
+            initialProduct = extra['initialProduct'] as Product?;
+            initialGtin = extra['initialGtin'] as String?;
+            continueToExpiration =
+                extra['continueToExpiration'] as bool? ?? false;
+          }
+
+          return ProductFormScreen(
+            initialProduct: initialProduct,
+            initialGtin: initialGtin,
+            continueToExpiration: continueToExpiration,
+          );
+        },
+      ),
+      GoRoute(
+        path: RouteNames.batchExpirationRegister,
+        builder: (context, state) =>
+            BatchExpirationRegisterScreen(product: state.extra as Product),
+      ),
+      GoRoute(
+        path: RouteNames.alertRecords,
+        builder: (context, state) => const AlertRecordsScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.expiredProducts,
+        builder: (context, state) => const ExpiredProductsScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.profile,
+        builder: (context, state) => const ProfileScreen(),
+      ),
+
+      // Rotas Administrativas
+      GoRoute(
+        path: RouteNames.adminDashboard,
+        builder: (context, state) => const AdminDashboardScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.adminUsers,
+        builder: (context, state) => const UserManagementScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.adminSectors,
+        builder: (context, state) => const SectorManagementScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.adminAlertRules,
+        builder: (context, state) => const AlertRulesScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.adminSync,
+        builder: (context, state) => const SyncManagementScreen(),
+      ),
+    ],
+  );
+  ref.onDispose(() {
+    router.dispose();
+    refresh.dispose();
+  });
+  return router;
+});
+
+class _AuthStartupScreen extends ConsumerWidget {
+  const _AuthStartupScreen();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authStateProvider);
+    final bootstrap = ref.watch(bootstrapRequiredProvider);
+    final hasError = auth.hasError || bootstrap.hasError;
+    return Scaffold(
+      body: Center(
+        child: hasError
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Não foi possível verificar o acesso.'),
+                  TextButton(
+                    onPressed: () {
+                      ref.invalidate(authStateProvider);
+                      ref.invalidate(bootstrapRequiredProvider);
+                    },
+                    child: const Text('Tentar novamente'),
+                  ),
+                ],
+              )
+            : const CircularProgressIndicator(),
+      ),
+    );
+  }
+}

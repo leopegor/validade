@@ -97,3 +97,16 @@ A barra superior do aplicativo exibe indicadores visuais dinâmicos:
 - 🟡 **Offline**: Sem internet; exibe crachá com o total de registros pendentes (Ex: "3 pendentes").
 - 🔵 **Sincronizando...**: Enviando dados para o servidor (com indicador circular sutil).
 - 🔴 **Atenção**: Erro na última tentativa de sincronização; toque para detalhes e reintento manual.
+
+
+---
+
+## Implementação Atual (2026-11-19)
+
+- **Fila**: `OutboxWriter` grava dado + evento na mesma transação; `UNIQUE(entity_name, entity_id)` faz coalescência (último payload vence).
+- **Execução**: `syncNow()` é single-flight, com timer periódico e reação à conectividade. Itens falhados recebem `next_attempt_at` com backoff exponencial limitado a 60 min + jitter.
+- **Push**: sanitiza `password_hash`, `session_token_hash`, `session_expires_at`, `password_changed_locally` e `synced_at`; upsert aplica LWW condicional por `updated_at`.
+- **Pull**: incremental por `updated_at`, cobre `users`, `sectors`, `products`, `expiration_records`, `alert_configurations`, `notification_settings` e `app_configurations`.
+- **Conflitos**: entidades com eventos locais pendentes/falhados/processando nunca são sobrescritas pelo pull. O cursor avança apenas para registros efetivamente aplicados.
+- **Exclusões**: registros de validade são replicados como `status='deleted'`; produtos usam `DELETE` na fila e o pull não aplica deletes remotos.
+- **Manual**: "Tentar novamente" zera `retry_count`; "Reiniciar Cursor" força reprocessamento incremental completo.

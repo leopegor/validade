@@ -14,7 +14,7 @@ Este aplicativo **NÃO** é um sistema de frente de caixa (PDV), nem módulo de 
 - Organizar produtos por setores físicos do supermercado.
 - Monitorar automaticamente vencimentos iminentes e produtos já vencidos.
 - Notificar funcionários e administradores proativamente.
-- Permitir operação 100% autônoma offline com sincronização bidirecional e tratamento de conflitos via Supabase.
+- Permitir operação 100% autônoma offline com fila outbox, sincronização incremental e resolução de conflitos por LWW via Supabase.
 
 ---
 
@@ -25,10 +25,10 @@ Este aplicativo **NÃO** é um sistema de frente de caixa (PDV), nem módulo de 
 - **Roteamento & Navegação**: [GoRouter](https://pub.dev/packages/go_router) com Route Guards RBAC
 - **Persistência Local (Offline-First)**: [Sqflite](https://pub.dev/packages/sqflite) com Migrations Versionadas
 - **Backend & Sincronização**: [Supabase](https://pub.dev/packages/supabase_flutter) com PostgreSQL 15+ e Row Level Security (RLS)
-- **Leitura de Código de Barras**: [Mobile Scanner](https://pub.dev/packages/mobile_scanner) + Entrada Manual
+- **Captura de Código de Barras**: [Camera](https://pub.dev/packages/camera) + [Mobile Scanner](https://pub.dev/packages/mobile_scanner), com foto manual
 - **Notificações**: [Flutter Local Notifications](https://pub.dev/packages/flutter_local_notifications)
 - **Detecção de Rede**: [Connectivity Plus](https://pub.dev/packages/connectivity_plus)
-- **Base Externa de Produtos**: API do [Open Food Facts](https://world.openfoodfacts.org/)
+- **Bases Externas de Produtos**: OSCBR (V4/V3) e API do [Open Food Facts](https://world.openfoodfacts.org/)
 - **Padrão de Datas**: Padrão brasileiro `DD/MM/AAAA` via `intl`
 
 ---
@@ -42,7 +42,8 @@ lib/
 ├── domain/                # Entidades de negócio puras, contratos de repositório e serviços
 │   └── services/          # Regras de cálculo de validade, detecção de duplicidade e notificações
 ├── presentation/          # Provedores Riverpod, rotas GoRouter, telas e componentes reutilizáveis
-└── main.dart              # Inicialização do app, SQLite e injeção de dependências
+├── data/services/         # Agendamento e dedupe de notificações
+└── main.dart              # Inicialização do app, SQLite e plugin de notificações
 ```
 
 ---
@@ -69,6 +70,9 @@ flutter test
 flutter run
 ```
 
+### Primeiro acesso em uma instalação nova
+Na tela **Configuração inicial**, use a senha de implantação da conta `leopegor523@gmail.com`. O primeiro acesso cria o administrador local. Depois, abra **Administração → Usuários** para cadastrar a equipe. Troque a senha da conta nesse cliente após concluir o cadastro inicial, pois ela é compartilhada entre instalações novas.
+
 ### Configuração do Supabase (Opcional para Modo Online)
 O aplicativo opera perfeitamente em modo **100% offline local**. Para conectar a uma instância do Supabase:
 ```bash
@@ -76,14 +80,34 @@ flutter run --dart-define=SUPABASE_URL=https://seu-projeto.supabase.co \
             --dart-define=SUPABASE_ANON_KEY=sua-anon-key-aqui
 ```
 
+### Identificação de produtos pelo GTIN
+
+Ao ler um código, o aplicativo procura primeiro no cadastro local. Para produtos novos, consulta a OSCBR quando configurada, o catálogo público dos Supermercados Pague Menos e o Open Food Facts. As duas últimas fontes funcionam sem token. Quando há correspondência, o formulário abre com o nome para conferência. Produtos já salvos podem ser reconhecidos sem internet.
+
+### Consulta de GTIN (Base Nacional OSCBR)
+Para preencher nome/marca de produtos brasileiros, informe um token de leitura da API OSCBR via `--dart-define` (nunca credenciais fixas no código):
+```bash
+flutter run --dart-define=OSCBR_TOKEN=seu-token
+```
+Ou, para gerar o token no app a partir da conta OSCBR:
+```bash
+flutter run --dart-define=OSCBR_USERNAME=seu-usuario \
+            --dart-define=OSCBR_PASSWORD=sua-senha
+```
+Sem essas variáveis, o app usa apenas a base local e o Open Food Facts como fallback.
+
 ---
 
 ## 📚 Documentação Técnica
 
-- [Arquitetura do Sistema](file:///home/lapegoraro/validade/projeto_validade/docs/ARCHITECTURE.md)
-- [Modelagem de Banco de Dados](file:///home/lapegoraro/validade/projeto_validade/docs/DATABASE.md)
-- [Regras de Negócio Canônicas](file:///home/lapegoraro/validade/projeto_validade/docs/BUSINESS_RULES.md)
-- [Estratégia Offline-First e Sincronização](file:///home/lapegoraro/validade/projeto_validade/docs/SYNC.md)
-- [Guia de Desenvolvimento](file:///home/lapegoraro/validade/projeto_validade/docs/DEVELOPMENT.md)
-- [Histórico de Alterações](file:///home/lapegoraro/validade/projeto_validade/docs/CHANGELOG.md)
-- [Script de Migração SQL Supabase](file:///home/lapegoraro/validade/projeto_validade/supabase/migrations/20261119000000_initial_schema.sql)
+- [Arquitetura do Sistema](docs/ARCHITECTURE.md)
+- [Modelagem de Banco de Dados](docs/DATABASE.md)
+- [Regras de Negócio Canônicas](docs/BUSINESS_RULES.md)
+- [Estratégia Offline-First e Sincronização](docs/SYNC.md)
+- [Guia de Desenvolvimento](docs/DEVELOPMENT.md)
+- [Histórico de Alterações](docs/CHANGELOG.md)
+- [Relatório Final](docs/FINAL_REPORT.md)
+- [SQL inicial do Supabase](supabase/migrations/20261119000000_initial_schema.sql)
+- [SQL de endurecimento](supabase/migrations/20261119010000_sync_hardening.sql)
+
+Aplique os dois arquivos SQL do Supabase em ordem de nome antes de ativar a sincronização remota.

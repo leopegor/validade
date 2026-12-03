@@ -118,3 +118,15 @@ As faixas e descrições são customizáveis pelo Administrador via tabela de co
 | Gerenciar Setores | Sim | **Não** |
 | Configurar Regras de Alerta e Faixas | Sim | **Não** |
 | Acessar Relatórios de Sincronização | Sim | **Não** |
+
+
+---
+
+## Implementação Atual (2026-11-19)
+
+- **Frequências**: `band_entry` (notificação ao entrar em faixa ativa), `daily` (um alerta por lote por dia) e `digest` (resumo diário). Horário configurável pelo administrador.
+- **Dedupe**: `notification_events` registra `(user_id, record_id, band_key, event_key)`. O agendamento usa IDs determinísticos e `cancelAll()` antes de reagendar.
+- **Duplicidade**: soma apenas após confirmação explícita; o cancelamento não persiste nada; todas as entradas do lote são salvas em uma única transação.
+- **Origem do produto**: qualquer `source` diferente de `manual`/`local_reviewed` exige revisão e é salvo como `local_reviewed`.
+- **Edição e baixa**: funcionário edita/exclui apenas seus registros; administrador edita qualquer um; zerar quantidade é permitido apenas para lotes vencidos.
+- **Exclusão**: registros de validade não são apagados automaticamente; `deleted` é um soft delete reversible apenas por administração direta de dados. Administradores podem excluir produtos; validades associadas são removidas em cascata.
