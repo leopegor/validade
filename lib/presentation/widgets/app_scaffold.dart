@@ -45,6 +45,7 @@ class AppScaffold extends ConsumerWidget {
           const SizedBox(width: 8),
         ],
       ),
+      drawerEdgeDragWidth: MediaQuery.sizeOf(context).width,
       drawer: Drawer(
         child: ListView(
           padding: EdgeInsets.zero,

@@ -1,16 +1,16 @@
-import '../../../core/utils/barcode_validator.dart';
+import 'dart:math' as math;
 
-import 'package:camera/camera.dart' show XFile;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/utils/barcode_validator.dart';
 import '../../providers/product_provider.dart';
 import '../../routing/route_names.dart';
 import '../../widgets/app_bottom_navigation_bar.dart';
-import '../../widgets/manual_camera_capture_view.dart';
 
 class ScannerScreen extends ConsumerStatefulWidget {
   const ScannerScreen({super.key});
@@ -22,40 +22,58 @@ class ScannerScreen extends ConsumerStatefulWidget {
 class _ScannerScreenState extends ConsumerState<ScannerScreen> {
   bool _isProcessing = false;
 
-  Future<void> _handleCapturedPhoto(XFile photo) async {
-    setState(() => _isProcessing = true);
-    final analyzer = MobileScannerController();
+  Future<void> _handleDetection(
+    BarcodeCapture capture,
+    Size previewSize,
+    Rect scanWindow,
+    bool isLandscape,
+  ) async {
+    if (!mounted ||
+        _isProcessing ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+
+    // Android and iOS report capture dimensions in portrait order.
+    final reportsPortraitSize =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    final imageSize = reportsPortraitSize && isLandscape
+        ? capture.size.flipped
+        : capture.size;
+    if (imageSize.isEmpty) return;
+
+    // Map the code's corners to the centered, cropped camera preview.
+    final scale = math.max(
+      previewSize.width / imageSize.width,
+      previewSize.height / imageSize.height,
+    );
+    final origin = Offset(
+      (previewSize.width - imageSize.width * scale) / 2,
+      (previewSize.height - imageSize.height * scale) / 2,
+    );
+    final codes = capture.barcodes
+        .where(
+          (code) =>
+              code.corners.length >= 4 &&
+              code.corners.every(
+                (corner) => scanWindow.contains(origin + corner * scale),
+              ),
+        )
+        .map((code) => code.rawValue?.trim() ?? '')
+        .where((value) => value.isNotEmpty)
+        .toList();
+    final barcode =
+        codes.where(BarcodeValidator.isValidGtin).firstOrNull ??
+        codes.firstOrNull;
+    if (barcode == null) return;
+
+    _isProcessing = true;
     try {
-      final capture = await analyzer.analyzeImage(photo.path);
-      final codes =
-          capture?.barcodes
-              .map((item) => item.rawValue?.trim() ?? '')
-              .where((value) => value.isNotEmpty)
-              .toList() ??
-          [];
-      final barcode =
-          codes.where(BarcodeValidator.isValidGtin).firstOrNull ??
-          codes.firstOrNull;
-
-      if (barcode == null) {
-        if (!mounted) return;
-        _showMessage(
-          'Código de barras não encontrado. Aproxime o código e tente novamente.',
-          AppColors.statusExpired,
-        );
-        return;
-      }
-
       await _handleBarcodeScanned(barcode);
-    } catch (e) {
-      if (!mounted) return;
-      _showMessage(
-        'Falha ao ler código de barras: $e',
-        AppColors.statusExpired,
-      );
     } finally {
-      analyzer.dispose();
-      if (mounted) setState(() => _isProcessing = false);
+      _isProcessing = false;
     }
   }
 
@@ -68,14 +86,14 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
           .read(productActionsProvider)
           .findByGtinOrExternal(barcode);
 
-      if (!mounted) return;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
 
       if (externalProduct == null) {
         _showMessage(
           'Produto não encontrado. Cadastre os dados manualmente.',
           AppColors.statusExpired,
         );
-        context.push(
+        await context.push(
           RouteNames.productForm,
           extra: {'initialGtin': barcode, 'continueToExpiration': true},
         );
@@ -84,14 +102,14 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
 
       final needsReview = externalProduct.isCatalogSuggestion;
       if (!needsReview) {
-        context.push(
+        await context.push(
           RouteNames.batchExpirationRegister,
           extra: externalProduct,
         );
         return;
       }
 
-      context.push(
+      await context.push(
         RouteNames.productForm,
         extra: {
           'initialGtin': barcode,
@@ -100,7 +118,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
         },
       );
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       _showMessage('Falha ao consultar produto: $e', AppColors.statusExpired);
     }
   }
@@ -112,6 +130,9 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Ler Código de Barras'),
@@ -119,14 +140,64 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
         foregroundColor: Colors.white,
       ),
       body: SafeArea(
-        child: ManualCameraCaptureView(
-          instruction:
-              'Enquadre o código de barras e toque para bater a foto. '
-              'A leitura não é automática.',
-          buttonLabel: 'Bater foto do código de barras',
-          isProcessing: _isProcessing,
-          onCaptured: _handleCapturedPhoto,
-        ),
+        child: ModalRoute.isCurrentOf(context) == true
+            ? LayoutBuilder(
+                builder: (context, constraints) {
+                  final size = constraints.biggest;
+                  final scanWindow = Rect.fromCenter(
+                    center: size.center(Offset.zero),
+                    width: math.min(300, size.width),
+                    height: math.min(190, size.height),
+                  );
+
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      MobileScanner(
+                        fit: BoxFit.cover,
+                        scanWindow: scanWindow,
+                        onDetect: (capture) => _handleDetection(
+                          capture,
+                          size,
+                          scanWindow,
+                          isLandscape,
+                        ),
+                      ),
+                      Positioned.fromRect(
+                        rect: scanWindow,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: Colors.greenAccent,
+                                width: 2.5,
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Positioned(
+                        left: 20,
+                        right: 20,
+                        bottom: 24,
+                        child: Text(
+                          'Posicione todo o código de barras dentro do retângulo.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            shadows: [
+                              Shadow(blurRadius: 4, color: Colors.black),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              )
+            : const SizedBox.shrink(),
       ),
       bottomNavigationBar: const AppBottomNavigationBar(),
     );
