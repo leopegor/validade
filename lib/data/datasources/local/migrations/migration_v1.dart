@@ -275,5 +275,5 @@ Future<void> _seedDefaultsV1(DatabaseExecutor db) async {
   }
 
   // Nenhuma conta é criada automaticamente: o primeiro administrador é
-  // cadastrado pelo operador no primeiro launch (tela de bootstrap).
+  // cadastrado pelo operador no primeiro acesso.
 }

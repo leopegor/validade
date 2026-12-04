@@ -3,8 +3,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/errors/exceptions.dart';
 import '../../core/errors/failures.dart';
 import '../../core/network/network_info.dart';
-import '../../core/security/deployment_admin.dart';
-import '../../core/security/password_hasher.dart';
+import '../../core/security/first_access.dart';
 import '../../core/utils/email_validation.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/entities/user_role.dart';
@@ -20,7 +19,6 @@ class AuthRepositoryImpl implements AuthRepository {
   final NetworkInfo _networkInfo;
   final SupabaseAuthDataSource _remoteAuth;
   final Future<User?> Function()? _currentUserProvider;
-  final String bootstrapPasswordHash;
 
   AuthRepositoryImpl({
     AuthLocalDataSource? localDataSource,
@@ -28,7 +26,6 @@ class AuthRepositoryImpl implements AuthRepository {
     this._currentUserProvider,
     NetworkInfo? networkInfo,
     SupabaseAuthDataSource? remoteAuth,
-    this.bootstrapPasswordHash = deploymentAdminPasswordHash,
   }) : _localDataSource = localDataSource ?? AuthLocalDataSource(),
        _outboxWriter = outboxWriter ?? OutboxWriter(),
        _networkInfo = networkInfo ?? NetworkInfoImpl(),
@@ -47,11 +44,12 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<bool> isBootstrapRequired() =>
+  Future<bool> isFirstAccessRequired() =>
       _localDataSource.countUsers().then((count) => count == 0);
 
   @override
-  Future<User> bootstrapAdmin({
+  Future<User> registerFirstUser({
+    required String pin,
     required String email,
     required String fullName,
     required String password,
@@ -61,26 +59,25 @@ class AuthRepositoryImpl implements AuthRepository {
         'O sistema já foi inicializado. Entre com sua conta.',
       );
     }
-    if (email.trim().toLowerCase() != deploymentAdminEmail ||
-        !PasswordHasher().verify(password, bootstrapPasswordHash)) {
-      throw const AuthFailure('E-mail ou senha incorretos.');
+    if (pin.trim() != firstAccessPin) {
+      throw const AuthFailure('PIN de primeiro acesso inválido.');
     }
-    email = deploymentAdminEmail;
-    fullName = deploymentAdminName;
-    final now = DateTime.now().toUtc();
+    _validateAccountData(email: email, fullName: fullName, password: password);
+    final cleanEmail = email.trim().toLowerCase();
     String remoteId;
     try {
       remoteId = await _provisionRemoteAccount(
-        email: email,
+        email: cleanEmail,
         password: password,
-        fullName: fullName,
+        fullName: fullName.trim(),
       );
     } catch (_) {
       remoteId = const Uuid().v4();
     }
+    final now = DateTime.now().toUtc();
     final admin = UserModel(
       id: remoteId,
-      email: email.trim().toLowerCase(),
+      email: cleanEmail,
       fullName: fullName.trim(),
       role: UserRole.admin,
       isActive: true,

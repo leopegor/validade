@@ -2,7 +2,7 @@ class RouteNames {
   RouteNames._();
 
   static const String startup = '/startup';
-  static const String bootstrap = '/bootstrap';
+  static const String firstAccess = '/first-access';
   static const String login = '/login';
   static const String resetPassword = '/reset-password';
   static const String dashboard = '/';

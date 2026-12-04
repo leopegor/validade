@@ -36,12 +36,7 @@ final notificationServiceProvider = Provider<NotificationService>(
   (ref) => NotificationService.instance,
 );
 
-SupabaseClient? _supabaseClientOrNull() {
-  const url = String.fromEnvironment('SUPABASE_URL');
-  const anonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
-  if (url.isEmpty || anonKey.isEmpty) return null;
-  return Supabase.instance.client;
-}
+final supabaseClientProvider = Provider<SupabaseClient?>((ref) => null);
 
 // Remote Data Sources
 final oscbrGtinApiProvider = Provider<OscbrGtinApi>((ref) => OscbrGtinApi());
@@ -49,10 +44,10 @@ final openFoodFactsApiProvider = Provider<OpenFoodFactsApi>(
   (ref) => OpenFoodFactsApi(),
 );
 final supabaseSyncDataSourceProvider = Provider<SupabaseSyncDataSource>(
-  (ref) => SupabaseSyncDataSource(_supabaseClientOrNull()),
+  (ref) => SupabaseSyncDataSource(ref.watch(supabaseClientProvider)),
 );
 final supabaseAuthDataSourceProvider = Provider<SupabaseAuthDataSource>(
-  (ref) => SupabaseAuthDataSource(_supabaseClientOrNull()),
+  (ref) => SupabaseAuthDataSource(ref.watch(supabaseClientProvider)),
 );
 
 // Local Data Sources

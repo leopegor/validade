@@ -1,8 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:projeto_validade/core/network/network_info.dart';
 import 'package:projeto_validade/core/errors/failures.dart';
-import 'package:projeto_validade/core/security/deployment_admin.dart';
-import 'package:projeto_validade/core/security/password_hasher.dart';
+import 'package:projeto_validade/core/security/first_access.dart';
 import 'package:projeto_validade/data/datasources/local/app_database.dart';
 import 'package:projeto_validade/data/datasources/local/auth_local_datasource.dart';
 import 'package:projeto_validade/data/datasources/local/migrations/schema_migrations.dart';
@@ -32,92 +31,93 @@ void main() {
     expect(SupabaseSyncDataSource().isConfigured, isFalse);
   });
 
-  test('bootstrap cria admin e login aceita as mesmas credenciais', () async {
-    SharedPreferences.setMockInitialValues({});
-    final db = await databaseFactory.openDatabase(
-      inMemoryDatabasePath,
-      options: OpenDatabaseOptions(
-        version: SchemaMigrations.currentVersion,
-        onConfigure: SchemaMigrations.onConfigure,
-        onCreate: SchemaMigrations.onCreate,
-        onUpgrade: SchemaMigrations.onUpgrade,
-      ),
-    );
-    AppDatabase.setMockDatabase(db);
-    addTearDown(db.close);
+  test(
+    'primeiro acesso cria admin e login aceita as mesmas credenciais',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await databaseFactory.openDatabase(
+        inMemoryDatabasePath,
+        options: OpenDatabaseOptions(
+          version: SchemaMigrations.currentVersion,
+          onConfigure: SchemaMigrations.onConfigure,
+          onCreate: SchemaMigrations.onCreate,
+          onUpgrade: SchemaMigrations.onUpgrade,
+        ),
+      );
+      AppDatabase.setMockDatabase(db);
+      addTearDown(db.close);
 
-    final prefs = await SharedPreferences.getInstance();
-    final repository = AuthRepositoryImpl(
-      localDataSource: AuthLocalDataSource(prefs: prefs),
-      outboxWriter: OutboxWriter(networkInfo: _OfflineNetworkInfo()),
-      networkInfo: _OfflineNetworkInfo(),
-      remoteAuth: SupabaseAuthDataSource(null),
-      bootstrapPasswordHash: PasswordHasher().hash('SenhaTeste123'),
-    );
+      final prefs = await SharedPreferences.getInstance();
+      final repository = AuthRepositoryImpl(
+        localDataSource: AuthLocalDataSource(prefs: prefs),
+        outboxWriter: OutboxWriter(networkInfo: _OfflineNetworkInfo()),
+        networkInfo: _OfflineNetworkInfo(),
+        remoteAuth: SupabaseAuthDataSource(null),
+      );
 
-    for (final (email, password) in [
-      ('outro@local.test', 'SenhaTeste123'),
-      (deploymentAdminEmail, 'senha-incorreta'),
-    ]) {
       await expectLater(
-        repository.bootstrapAdmin(
-          email: email,
-          fullName: 'Teste',
-          password: password,
+        repository.registerFirstUser(
+          pin: '00000000',
+          email: 'admin@local.test',
+          fullName: 'Administrador',
+          password: 'SenhaTeste123',
         ),
         throwsA(isA<AuthFailure>()),
       );
-    }
-    expect(await repository.isBootstrapRequired(), isTrue);
-    expect(await repository.getCurrentUser(), isNull);
+      expect(await repository.isFirstAccessRequired(), isTrue);
+      expect(await repository.getCurrentUser(), isNull);
 
-    final admin = await repository.bootstrapAdmin(
-      email: ' ${deploymentAdminEmail.toUpperCase()} ',
-      fullName: 'Admin Teste',
-      password: 'SenhaTeste123',
-    );
-
-    expect(admin.role, UserRole.admin);
-    expect(admin.fullName, deploymentAdminName);
-    expect(await repository.isBootstrapRequired(), isFalse);
-    await expectLater(
-      repository.bootstrapAdmin(
-        email: deploymentAdminEmail,
-        fullName: 'Outro nome',
+      final admin = await repository.registerFirstUser(
+        pin: firstAccessPin,
+        email: ' Admin@Local.Test ',
+        fullName: 'Admin Teste',
         password: 'SenhaTeste123',
-      ),
-      throwsA(isA<PermissionFailure>()),
-    );
-    await repository.logout();
-    expect(await repository.getCurrentUser(), isNull);
+      );
 
-    await expectLater(
-      repository.login(admin.email, 'senha-incorreta'),
-      throwsA(isA<AuthFailure>()),
-    );
-    expect(await repository.getCurrentUser(), isNull);
+      expect(admin.role, UserRole.admin);
+      expect(admin.email, 'admin@local.test');
+      expect(admin.fullName, 'Admin Teste');
+      expect(await repository.isFirstAccessRequired(), isFalse);
+      await expectLater(
+        repository.registerFirstUser(
+          pin: firstAccessPin,
+          email: 'outro@local.test',
+          fullName: 'Outro nome',
+          password: 'SenhaTeste123',
+        ),
+        throwsA(isA<PermissionFailure>()),
+      );
+      await repository.logout();
+      expect(await repository.getCurrentUser(), isNull);
 
-    await db.update(
-      'users',
-      {
-        'password_hash': r'pbkdf2-sha256$210000$c2FsdGZpeG8=$0aiWnL9U528P9FAvqI2YwXtMgDDlcc5Qly7pbFx2Xac=',
-      },
-      where: 'id = ?',
-      whereArgs: [admin.id],
-    );
-    final loggedIn = await repository.login(
-      ' ${deploymentAdminEmail.toUpperCase()} ',
-      'SenhaTeste123',
-    );
+      await expectLater(
+        repository.login(admin.email, 'senha-incorreta'),
+        throwsA(isA<AuthFailure>()),
+      );
+      expect(await repository.getCurrentUser(), isNull);
 
-    expect(loggedIn.id, admin.id);
-    expect(loggedIn.email, deploymentAdminEmail);
-    expect((await repository.getCurrentUser())?.isAdmin, isTrue);
-    final row = (await db.query(
-      'users',
-      where: 'id = ?',
-      whereArgs: [admin.id],
-    )).single;
-    expect(row['password_hash'], startsWith(r'pbkdf2-sha256-v2$'));
-  });
+      await db.update(
+        'users',
+        {
+          'password_hash': r'pbkdf2-sha256$210000$c2FsdGZpeG8=$0aiWnL9U528P9FAvqI2YwXtMgDDlcc5Qly7pbFx2Xac=',
+        },
+        where: 'id = ?',
+        whereArgs: [admin.id],
+      );
+      final loggedIn = await repository.login(
+        ' Admin@Local.Test ',
+        'SenhaTeste123',
+      );
+
+      expect(loggedIn.id, admin.id);
+      expect(loggedIn.email, 'admin@local.test');
+      expect((await repository.getCurrentUser())?.isAdmin, isTrue);
+      final row = (await db.query(
+        'users',
+        where: 'id = ?',
+        whereArgs: [admin.id],
+      )).single;
+      expect(row['password_hash'], startsWith(r'pbkdf2-sha256-v2$'));
+    },
+  );
 }

@@ -8,7 +8,7 @@ Implementação autônoma do aplicativo Flutter Android de monitoramento de vali
 
 | Área | Resultado | Código principal |
 |---|---|---|
-| Auth local | Bootstrap do primeiro admin, PBKDF2-HMAC-SHA256 com 210000 iterações e salt de 16 bytes, sessão com token de 12h armazenado por hash | `lib/core/security/password_hasher.dart`, `lib/data/datasources/local/auth_local_datasource.dart`, `lib/data/repositories/auth_repository_impl.dart` |
+| Auth local | Primeiro acesso do admin, PBKDF2-HMAC-SHA256 com 210000 iterações e salt de 16 bytes, sessão com token de 12h armazenado por hash | `lib/core/security/password_hasher.dart`, `lib/data/datasources/local/auth_local_datasource.dart`, `lib/data/repositories/auth_repository_impl.dart` |
 | Auth remota | Supabase Auth opcional; criação online reusa o `auth.users.id` retornado; restaura sessão anterior após `signUp`; falha remota não invalida a sessão local offline | `lib/data/datasources/remote/supabase_auth_datasource.dart` |
 | RBAC | `AccessGuard` no domínio, guards no GoRouter e RLS no PostgreSQL via `auth.uid()` + funções `SECURITY DEFINER` | `lib/domain/services/access_guard.dart`, `lib/presentation/routing/app_router.dart`, `supabase/migrations/20261119010000_sync_hardening.sql` |
 | Banco local | Migration v2 com sessão, fila com backoff, `notification_events`, `app_configurations`, dedupe da fila e limpeza segura de usuários demo | `lib/data/datasources/local/migrations/migration_v2.dart` |

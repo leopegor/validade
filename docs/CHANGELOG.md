@@ -18,7 +18,7 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 ## [1.1.0] - 2026-11-19
 
 ### Adicionado
-- Bootstrap seguro do primeiro administrador; senhas PBKDF2-HMAC-SHA256 (210000 iterações, salt aleatório de 16 bytes).
+- Primeiro acesso seguro do administrador; senhas PBKDF2-HMAC-SHA256 (210000 iterações, salt aleatório de 16 bytes).
 - Sessão local com token de 12h armazenado por hash; Supabase Auth opcional e RBAC em `AccessGuard` + RLS.
 - Migration SQLite v2: colunas de sessão, `next_attempt_at`, `notification_events`, `app_configurations` e dedupe da fila.
 - Outbox atômico com coalescência, sync single-flight, backoff com jitter, LWW condicional, cursor incremental e sanitização de payloads.
@@ -27,7 +27,7 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 - Testes unitários de hashing, RBAC, serialização, sanitização, duplicidade e agendamento.
 - Build Android debug validado com `flutter_local_notifications: 22.3.1` e core library desugaring.
 - Execução Linux desktop corrigida com inicialização condicional de `sqflite_common_ffi` e desativação de notificações fora de Android/iOS.
-- Corrigido acesso inseguro a `Supabase.instance` em datasources remotos; teste de regressão cobre bootstrap + login offline.
+- Corrigido acesso inseguro a `Supabase.instance` em datasources remotos; teste de regressão cobre primeiro acesso + login offline.
 - Barra inferior de navegação extraída para `AppBottomNavigationBar` e fixada em todas as telas, inclusive formulários e telas administrativas.
 - Cadastro de produto: categoria passou a ser seleção entre setores pré-cadastrados; unidade e quantidade lado a lado, com normalização e testes.
 - Exclusão de produto restrita a administradores, com confirmação e remoção em cascata das validades; evento `DELETE` replicado pela fila e política RLS dedicada.

@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../domain/entities/product.dart';
 import '../providers/auth_provider.dart';
 import '../screens/admin/admin_dashboard_screen.dart';
-import '../screens/auth/bootstrap_screen.dart';
+import '../screens/auth/first_access_screen.dart';
 import '../screens/admin/alert_rules_screen.dart';
 import '../screens/admin/sector_management_screen.dart';
 import '../screens/admin/sync_management_screen.dart';
@@ -26,39 +26,44 @@ import 'route_names.dart';
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier(0);
   ref.listen(authStateProvider, (_, _) => refresh.value++);
-  ref.listen(bootstrapRequiredProvider, (_, _) => refresh.value++);
+  ref.listen(firstAccessRequiredProvider, (_, _) => refresh.value++);
 
   final router = GoRouter(
     initialLocation: RouteNames.dashboard,
     refreshListenable: refresh,
     redirect: (context, state) {
       final authState = ref.read(authStateProvider);
-      final bootstrap = ref.read(bootstrapRequiredProvider);
+      final firstAccessRequired = ref.read(firstAccessRequiredProvider);
       final user = authState.asData?.value;
       final isLoggedIn = user?.isActive == true;
       final location = state.matchedLocation;
 
       if (authState.isLoading ||
           authState.hasError ||
-          (!isLoggedIn && (bootstrap.isLoading || bootstrap.hasError))) {
+          (!isLoggedIn &&
+              (firstAccessRequired.isLoading ||
+                  firstAccessRequired.hasError))) {
         return location == RouteNames.startup ? null : RouteNames.startup;
       }
 
-      if (!isLoggedIn && bootstrap.value == true) {
-        return location == RouteNames.bootstrap ? null : RouteNames.bootstrap;
+      if (!isLoggedIn && firstAccessRequired.value == true) {
+        final canAccessFirstAccess =
+            location == RouteNames.login || location == RouteNames.firstAccess;
+        if (!canAccessFirstAccess) return RouteNames.login;
       }
-      if (location == RouteNames.startup || location == RouteNames.bootstrap) {
+      if (location == RouteNames.startup) {
         return isLoggedIn ? RouteNames.dashboard : RouteNames.login;
       }
 
       final isAuthScreen =
           location == RouteNames.login ||
           location == RouteNames.resetPassword ||
-          location == RouteNames.bootstrap;
+          location == RouteNames.firstAccess;
       if (!isLoggedIn && !isAuthScreen) return RouteNames.login;
       if (isLoggedIn &&
           (location == RouteNames.login ||
-              location == RouteNames.resetPassword)) {
+              location == RouteNames.resetPassword ||
+              location == RouteNames.firstAccess)) {
         return RouteNames.dashboard;
       }
 
@@ -79,8 +84,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const _AuthStartupScreen(),
       ),
       GoRoute(
-        path: RouteNames.bootstrap,
-        builder: (context, state) => const BootstrapScreen(),
+        path: RouteNames.firstAccess,
+        builder: (context, state) => const FirstAccessScreen(),
       ),
       GoRoute(
         path: RouteNames.login,
@@ -187,8 +192,8 @@ class _AuthStartupScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authStateProvider);
-    final bootstrap = ref.watch(bootstrapRequiredProvider);
-    final hasError = auth.hasError || bootstrap.hasError;
+    final firstAccessRequired = ref.watch(firstAccessRequiredProvider);
+    final hasError = auth.hasError || firstAccessRequired.hasError;
     return Scaffold(
       body: Center(
         child: hasError
@@ -199,7 +204,7 @@ class _AuthStartupScreen extends ConsumerWidget {
                   TextButton(
                     onPressed: () {
                       ref.invalidate(authStateProvider);
-                      ref.invalidate(bootstrapRequiredProvider);
+                      ref.invalidate(firstAccessRequiredProvider);
                     },
                     child: const Text('Tentar novamente'),
                   ),

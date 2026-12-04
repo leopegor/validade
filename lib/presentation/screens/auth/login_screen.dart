@@ -59,6 +59,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final requiresFirstAccess =
+        ref.watch(firstAccessRequiredProvider).value == true;
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
@@ -216,6 +219,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           )
                         : const Text('Entrar no Sistema'),
                   ),
+                  if (requiresFirstAccess) ...[
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: _isLoading
+                          ? null
+                          : () => context.push(RouteNames.firstAccess),
+                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                      label: const Text('Primeiro acesso'),
+                    ),
+                  ],
                   const SizedBox(height: 24),
                 ],
               ),

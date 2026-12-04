@@ -1,8 +1,9 @@
 import '../entities/user.dart';
 
 abstract class AuthRepository {
-  Future<bool> isBootstrapRequired();
-  Future<User> bootstrapAdmin({
+  Future<bool> isFirstAccessRequired();
+  Future<User> registerFirstUser({
+    required String pin,
     required String email,
     required String fullName,
     required String password,

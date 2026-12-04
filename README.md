@@ -71,14 +71,17 @@ flutter run
 ```
 
 ### Primeiro acesso em uma instalação nova
-Na tela **Configuração inicial**, use a senha de implantação da conta `leopegor523@gmail.com`. O primeiro acesso cria o administrador local. Depois, abra **Administração → Usuários** para cadastrar a equipe. Troque a senha da conta nesse cliente após concluir o cadastro inicial, pois ela é compartilhada entre instalações novas.
+Na tela de login, toque em **Primeiro acesso**, informe o PIN de implantação `04051631` e cadastre o administrador local. O cadastro é permitido apenas enquanto não houver usuários. Depois, abra **Administração → Usuários** para cadastrar a equipe.
 
-### Configuração do Supabase (Opcional para Modo Online)
-O aplicativo opera perfeitamente em modo **100% offline local**. Para conectar a uma instância do Supabase:
+### Configuração do Supabase
+
+`flutter run` usa o projeto Supabase configurado no aplicativo. O SQLite continua disponível para operação offline. Para usar outra instância, substitua a URL e a chave pública:
 ```bash
 flutter run --dart-define=SUPABASE_URL=https://seu-projeto.supabase.co \
-            --dart-define=SUPABASE_ANON_KEY=sua-anon-key-aqui
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sua-chave-publica
 ```
+
+`SUPABASE_ANON_KEY` continua aceito para configurações existentes. Para iniciar em modo exclusivamente local, use `flutter run --dart-define=SUPABASE_URL=`.
 
 ### Identificação de produtos pelo GTIN
 

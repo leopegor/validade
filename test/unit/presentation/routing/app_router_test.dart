@@ -25,7 +25,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         authStateProvider.overrideWith(() => _PendingAuth(session.future)),
-        bootstrapRequiredProvider.overrideWith((ref) async => false),
+        firstAccessRequiredProvider.overrideWith((ref) async => false),
       ],
     );
     addTearDown(container.dispose);
@@ -52,5 +52,33 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Entrar no Sistema'), findsOneWidget);
+  });
+
+  testWidgets('primeiro acesso abre o cadastro do administrador', (
+    tester,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        authStateProvider.overrideWith(() => _PendingAuth(Future.value(null))),
+        firstAccessRequiredProvider.overrideWith((ref) async => true),
+      ],
+    );
+    addTearDown(container.dispose);
+    final router = container.read(appRouterProvider);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Primeiro acesso'), findsOneWidget);
+    await tester.tap(find.text('Primeiro acesso'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cadastre o primeiro usuário'), findsOneWidget);
+    expect(find.text('PIN de primeiro acesso'), findsOneWidget);
   });
 }

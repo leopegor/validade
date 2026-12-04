@@ -5,8 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/user.dart';
 import 'app_providers.dart';
 
-final bootstrapRequiredProvider = FutureProvider<bool>((ref) async {
-  return ref.watch(authRepositoryProvider).isBootstrapRequired();
+final firstAccessRequiredProvider = FutureProvider<bool>((ref) async {
+  return ref.watch(authRepositoryProvider).isFirstAccessRequired();
 });
 
 final authStateProvider = AsyncNotifierProvider<AuthNotifier, User?>(
@@ -20,12 +20,22 @@ class AuthNotifier extends AsyncNotifier<User?> {
     return await repo.getCurrentUser();
   }
 
-  Future<User> bootstrap(String email, String fullName, String password) async {
+  Future<User> registerFirstUser({
+    required String pin,
+    required String email,
+    required String fullName,
+    required String password,
+  }) async {
     final user = await ref
         .read(authRepositoryProvider)
-        .bootstrapAdmin(email: email, fullName: fullName, password: password);
+        .registerFirstUser(
+          pin: pin,
+          email: email,
+          fullName: fullName,
+          password: password,
+        );
     state = AsyncValue.data(user);
-    ref.invalidate(bootstrapRequiredProvider);
+    ref.invalidate(firstAccessRequiredProvider);
     return user;
   }
 
