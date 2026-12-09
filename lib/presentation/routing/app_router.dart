@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../widgets/empty_state_widget.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -197,20 +200,17 @@ class _AuthStartupScreen extends ConsumerWidget {
     return Scaffold(
       body: Center(
         child: hasError
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Não foi possível verificar o acesso.'),
-                  TextButton(
-                    onPressed: () {
-                      ref.invalidate(authStateProvider);
-                      ref.invalidate(firstAccessRequiredProvider);
-                    },
-                    child: const Text('Tentar novamente'),
-                  ),
-                ],
+            ? EmptyStateWidget.retry(
+                title: 'Não foi possível verificar o acesso',
+                message: 'Tente verificar o acesso novamente.',
+                onAction: () {
+                  ref.invalidate(authStateProvider);
+                  ref.invalidate(firstAccessRequiredProvider);
+                },
               )
-            : const CircularProgressIndicator(),
+            : const CircularProgressIndicator(
+                semanticsLabel: 'Verificando acesso',
+              ),
       ),
     );
   }

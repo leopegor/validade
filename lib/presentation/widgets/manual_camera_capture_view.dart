@@ -1,17 +1,20 @@
+import 'dart:io';
+
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../../core/constants/app_colors.dart';
 
 class ManualCameraCaptureView extends StatefulWidget {
   final String instruction;
   final String buttonLabel;
-  final bool isProcessing;
-  final Future<void> Function(XFile photo) onCaptured;
+  final void Function(Uint8List photo) onCaptured;
 
   const ManualCameraCaptureView({
     super.key,
     required this.instruction,
     required this.buttonLabel,
-    required this.isProcessing,
     required this.onCaptured,
   });
 
@@ -23,6 +26,7 @@ class ManualCameraCaptureView extends StatefulWidget {
 class _ManualCameraCaptureViewState extends State<ManualCameraCaptureView> {
   CameraController? _controller;
   String? _error;
+  bool _isCapturing = false;
 
   @override
   void initState() {
@@ -31,6 +35,7 @@ class _ManualCameraCaptureViewState extends State<ManualCameraCaptureView> {
   }
 
   Future<void> _initializeCamera() async {
+    CameraController? pendingController;
     try {
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
@@ -43,18 +48,24 @@ class _ManualCameraCaptureViewState extends State<ManualCameraCaptureView> {
       );
       final controller = CameraController(
         camera,
-        ResolutionPreset.high,
+        ResolutionPreset.medium,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
+      pendingController = controller;
       await controller.initialize();
       if (!mounted) {
         await controller.dispose();
         return;
       }
       setState(() => _controller = controller);
-    } catch (e) {
-      if (mounted) setState(() => _error = 'Falha ao abrir câmera: $e');
+    } catch (_) {
+      await pendingController?.dispose();
+      if (mounted) {
+        setState(
+          () => _error = 'Não foi possível abrir a câmera. Confira a permissão do aplicativo.',
+        );
+      }
     }
   }
 
@@ -66,19 +77,36 @@ class _ManualCameraCaptureViewState extends State<ManualCameraCaptureView> {
 
   Future<void> _capture() async {
     final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
+    if (_isCapturing || controller == null || !controller.value.isInitialized) {
+      return;
+    }
+    setState(() => _isCapturing = true);
     try {
       final photo = await controller.takePicture();
-      await widget.onCaptured(photo);
-    } catch (e) {
+      final Uint8List bytes;
+      try {
+        bytes = await photo.readAsBytes();
+      } finally {
+        if (!kIsWeb) {
+          try {
+            await File(photo.path).delete();
+          } on FileSystemException {
+            // The camera writes temporary files managed by the platform.
+          }
+        }
+      }
+      if (mounted) widget.onCaptured(bytes);
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Falha ao bater foto: $e'),
-            backgroundColor: Colors.red,
+          const SnackBar(
+            content: Text('Não foi possível tirar a foto. Tente novamente.'),
+            backgroundColor: AppColors.statusExpired,
           ),
         );
       }
+    } finally {
+      if (mounted) setState(() => _isCapturing = false);
     }
   }
 
@@ -91,7 +119,7 @@ class _ManualCameraCaptureViewState extends State<ManualCameraCaptureView> {
           child: Text(
             _error!,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: AppColors.onAccent),
           ),
         ),
       );
@@ -105,16 +133,6 @@ class _ManualCameraCaptureViewState extends State<ManualCameraCaptureView> {
     return Stack(
       children: [
         Positioned.fill(child: CameraPreview(controller)),
-        Center(
-          child: Container(
-            width: 300,
-            height: 190,
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.greenAccent, width: 2.5),
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-        ),
         Positioned(
           left: 20,
           right: 20,
@@ -126,14 +144,14 @@ class _ManualCameraCaptureViewState extends State<ManualCameraCaptureView> {
                 widget.instruction,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: AppColors.onAccent,
                   fontSize: 13,
                   shadows: [Shadow(blurRadius: 4, color: Colors.black)],
                 ),
               ),
               const SizedBox(height: 14),
               ElevatedButton.icon(
-                onPressed: widget.isProcessing ? null : _capture,
+                onPressed: _isCapturing ? null : _capture,
                 icon: const Icon(Icons.camera_alt),
                 label: Text(widget.buttonLabel),
                 style: ElevatedButton.styleFrom(

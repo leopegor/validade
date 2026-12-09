@@ -1,4 +1,8 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../widgets/app_bottom_navigation_bar.dart';
 
@@ -8,6 +12,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/date_formatter.dart';
+import '../../../core/utils/batch_photo_compression.dart';
+import '../../widgets/manual_camera_capture_view.dart';
 import '../../../domain/entities/expiration_record.dart';
 import '../../../domain/entities/product.dart';
 import '../../../domain/services/duplicate_detection_service.dart';
@@ -18,7 +24,8 @@ import '../../routing/route_names.dart';
 
 class BatchItemEntry {
   final String id;
-  DateTime? expirationDate;
+  final expirationController = TextEditingController();
+  Uint8List? photo;
   final TextEditingController quantityController;
   final TextEditingController batchController;
   final TextEditingController notesController;
@@ -27,13 +34,26 @@ class BatchItemEntry {
 
   BatchItemEntry({
     required this.id,
-    this.expirationDate,
     required this.quantityController,
     required this.batchController,
     required this.notesController,
     this.isApproximate = false,
     this.sectorId,
   });
+
+  DateTime? get expirationDate {
+    final text = expirationController.text;
+    if (text.length != 10) return null;
+    final date = DateFormatter.parse(text);
+    return date != null && date.year > 0 ? date : null;
+  }
+
+  void dispose() {
+    expirationController.dispose();
+    quantityController.dispose();
+    batchController.dispose();
+    notesController.dispose();
+  }
 }
 
 class BatchExpirationRegisterScreen extends ConsumerStatefulWidget {
@@ -50,6 +70,9 @@ class _BatchExpirationRegisterScreenState
     extends ConsumerState<BatchExpirationRegisterScreen> {
   final List<BatchItemEntry> _batchEntries = [];
   bool _isSaving = false;
+  BatchItemEntry? _photoInProgress;
+
+  bool get _isBusy => _isSaving || _photoInProgress != null;
 
   @override
   void initState() {
@@ -76,18 +99,14 @@ class _BatchExpirationRegisterScreenState
     if (_batchEntries.length <= 1) return;
     setState(() {
       final item = _batchEntries.removeAt(index);
-      item.quantityController.dispose();
-      item.batchController.dispose();
-      item.notesController.dispose();
+      item.dispose();
     });
   }
 
   @override
   void dispose() {
     for (final item in _batchEntries) {
-      item.quantityController.dispose();
-      item.batchController.dispose();
-      item.notesController.dispose();
+      item.dispose();
     }
     super.dispose();
   }
@@ -108,13 +127,58 @@ class _BatchExpirationRegisterScreenState
       cancelText: 'CANCELAR',
     );
 
-    if (mounted && picked != null) {
-      setState(() => entry.expirationDate = picked);
+    if (mounted && picked != null && _batchEntries.contains(entry)) {
+      final text = DateFormatter.format(picked);
+      entry.expirationController.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
+  }
+
+  Future<void> _captureBatchPhoto(BatchItemEntry entry) async {
+    if (_isBusy) return;
+    setState(() => _photoInProgress = entry);
+
+    try {
+      final photo = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (cameraContext) => Scaffold(
+            backgroundColor: AppColors.textPrimary,
+            appBar: AppBar(title: const Text('Foto do produto')),
+            body: SafeArea(
+              child: ManualCameraCaptureView(
+                instruction: 'Enquadre o produto do lote.',
+                buttonLabel: 'Tirar foto',
+                onCaptured: (photo) {
+                  if (cameraContext.mounted) {
+                    Navigator.of(cameraContext).pop(photo);
+                  }
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      if (photo == null || !mounted) return;
+
+      final compressed = await compute(compressBatchPhoto, photo);
+      if (mounted) setState(() => entry.photo = compressed);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível preparar a foto. Tente novamente.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _photoInProgress = null);
     }
   }
 
   Future<void> _handleSaveAll() async {
-    if (_isSaving) return;
+    if (_isBusy) return;
     final user = ref.read(authStateProvider).value;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -129,7 +193,9 @@ class _BatchExpirationRegisterScreenState
       if (entry.expirationDate == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Informe a data de validade do item #${i + 1}.'),
+            content: Text(
+              'Informe uma data de validade válida (dd/mm/aaaa) no item #${i + 1}.',
+            ),
             backgroundColor: AppColors.statusExpired,
           ),
         );
@@ -183,6 +249,8 @@ class _BatchExpirationRegisterScreenState
         final expDate = entry.expirationDate!;
         final sectorId = entry.sectorId!;
         final batchValue = batch.isEmpty ? null : batch;
+        final photo = entry.photo;
+        final photoWebpBase64 = photo == null ? null : base64Encode(photo);
 
         final duplicate = DuplicateDetectionService.findDuplicate(
           productId: widget.product.id,
@@ -199,6 +267,7 @@ class _BatchExpirationRegisterScreenState
             itemIndex: i + 1,
             duplicate: duplicate,
             newQuantity: qty,
+            attachingPhoto: photo != null,
           );
 
           if (shouldMerge == null) return;
@@ -208,7 +277,7 @@ class _BatchExpirationRegisterScreenState
               existing: duplicate,
               additionalQuantity: qty,
               isApproximate: duplicate.isApproximateQty || entry.isApproximate,
-            );
+            ).copyWith(photoWebpBase64: photoWebpBase64);
             final index = workingRecords.indexWhere(
               (r) => r.id == duplicate.id,
             );
@@ -238,6 +307,7 @@ class _BatchExpirationRegisterScreenState
           notes: entry.notesController.text.trim().isNotEmpty
               ? entry.notesController.text.trim()
               : null,
+          photoWebpBase64: photoWebpBase64,
           createdAt: now,
           updatedAt: now,
         );
@@ -276,6 +346,7 @@ class _BatchExpirationRegisterScreenState
     required int itemIndex,
     required ExpirationRecord duplicate,
     required double newQuantity,
+    required bool attachingPhoto,
   }) async {
     return showDialog<bool>(
       context: context,
@@ -292,6 +363,7 @@ class _BatchExpirationRegisterScreenState
               Text('Registro Duplicado (Item #$itemIndex)'),
             ],
           ),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -320,6 +392,14 @@ class _BatchExpirationRegisterScreenState
                 ),
               ),
               const SizedBox(height: 14),
+              if (attachingPhoto) ...[
+                Text(
+                  duplicate.photoWebpBase64 == null
+                      ? 'Ao somar a quantidade, a foto será anexada ao lote existente.'
+                      : 'Ao somar a quantidade, a nova foto substituirá a foto do lote existente.',
+                ),
+                const SizedBox(height: 12),
+              ],
               const Text(
                 'Como deseja proceder?',
                 style: TextStyle(fontWeight: FontWeight.bold),
@@ -361,7 +441,7 @@ class _BatchExpirationRegisterScreenState
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: _addNewBatchItem,
+                      onPressed: _isBusy ? null : _addNewBatchItem,
                       icon: const Icon(Icons.add_rounded),
                       label: const Text('Outro Lote'),
                     ),
@@ -370,13 +450,13 @@ class _BatchExpirationRegisterScreenState
                   Expanded(
                     flex: 2,
                     child: ElevatedButton.icon(
-                      onPressed: _isSaving ? null : _handleSaveAll,
+                      onPressed: _isBusy ? null : _handleSaveAll,
                       icon: _isSaving
                           ? const SizedBox(
                               width: 18,
                               height: 18,
                               child: CircularProgressIndicator(
-                                color: Colors.white,
+                                color: AppColors.onAccent,
                                 strokeWidth: 2,
                               ),
                             )
@@ -398,50 +478,7 @@ class _BatchExpirationRegisterScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Resumo do Produto Selecionado
-            Card(
-              color: AppColors.primaryContainer.withValues(alpha: 0.5),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.inventory_2_rounded,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.product.name,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                          Text(
-                            '${widget.product.brand ?? 'Sem marca'} • GTIN: ${widget.product.gtin} • Unidade: ${widget.product.unit.code}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            _BatchProductSummary(product: widget.product),
             const SizedBox(height: 20),
 
             const Text(
@@ -465,6 +502,7 @@ class _BatchExpirationRegisterScreenState
                 final entry = _batchEntries[index];
 
                 return Card(
+                  key: ValueKey(entry.id),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
@@ -494,80 +532,34 @@ class _BatchExpirationRegisterScreenState
                               IconButton(
                                 icon: const Icon(
                                   Icons.delete_outline,
-                                  color: Colors.red,
+                                  color: AppColors.statusExpired,
                                   size: 20,
                                 ),
-                                onPressed: () => _removeBatchItem(index),
+                                onPressed: _isBusy
+                                    ? null
+                                    : () => _removeBatchItem(index),
                                 tooltip: 'Remover este lote',
                               ),
                           ],
                         ),
                         const SizedBox(height: 12),
 
-                        // Seleção de Data de Validade
-                        InkWell(
-                          onTap: () => _selectExpirationDate(entry),
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: entry.expirationDate == null
-                                    ? AppColors.outline
-                                    : AppColors.primary,
-                                width: entry.expirationDate == null ? 1 : 1.5,
-                              ),
-                              borderRadius: BorderRadius.circular(10),
-                              color: entry.expirationDate == null
-                                  ? Colors.white
-                                  : AppColors.primaryContainer.withValues(
-                                      alpha: 0.2,
-                                    ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.calendar_today_rounded,
-                                  color: entry.expirationDate == null
-                                      ? AppColors.textMuted
-                                      : AppColors.primary,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Data de Validade *',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: AppColors.textSecondary,
-                                        ),
-                                      ),
-                                      Text(
-                                        entry.expirationDate != null
-                                            ? DateFormatter.format(
-                                                entry.expirationDate,
-                                              )
-                                            : 'Toque para selecionar a data',
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                          color: entry.expirationDate != null
-                                              ? AppColors.textPrimary
-                                              : AppColors.textMuted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const Icon(Icons.arrow_drop_down_rounded),
-                              ],
+                        TextField(
+                          controller: entry.expirationController,
+                          enabled: !_isSaving,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: const [
+                            _ExpirationDateInputFormatter(),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: 'Data de Validade *',
+                            hintText: 'dd/mm/aaaa',
+                            suffixIcon: IconButton(
+                              icon: const Icon(Icons.calendar_today_rounded),
+                              tooltip: 'Selecionar data no calendário',
+                              onPressed: _isBusy
+                                  ? null
+                                  : () => _selectExpirationDate(entry),
                             ),
                           ),
                         ),
@@ -645,7 +637,11 @@ class _BatchExpirationRegisterScreenState
                             );
                           },
                           loading: () => const LinearProgressIndicator(),
-                          error: (error, stack) => const SizedBox.shrink(),
+                          error: (_, _) => TextButton.icon(
+                            onPressed: () => ref.invalidate(sectorsProvider),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Recarregar setores'),
+                          ),
                         ),
                         const SizedBox(height: 12),
 
@@ -657,6 +653,43 @@ class _BatchExpirationRegisterScreenState
                             prefixIcon: Icon(Icons.edit_note_rounded),
                           ),
                         ),
+                        const SizedBox(height: 8),
+                        if (entry.photo case final photo?)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.memory(
+                                photo,
+                                width: 48,
+                                height: 48,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            title: const Text('Foto anexada'),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.close_rounded),
+                              tooltip: 'Remover foto do lote',
+                              onPressed: _isBusy
+                                  ? null
+                                  : () => setState(() => entry.photo = null),
+                            ),
+                          ),
+                        OutlinedButton.icon(
+                          onPressed: _isBusy
+                              ? null
+                              : () => _captureBatchPhoto(entry),
+                          icon: const Icon(Icons.photo_camera_outlined),
+                          label: Text(
+                            entry.photo == null
+                                ? 'Tirar foto do produto'
+                                : 'Substituir foto',
+                          ),
+                        ),
+                        if (_photoInProgress == entry)
+                          const LinearProgressIndicator(
+                            semanticsLabel: 'Preparando foto',
+                          ),
                       ],
                     ),
                   ),
@@ -666,6 +699,122 @@ class _BatchExpirationRegisterScreenState
             const SizedBox(height: 80),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _BatchProductSummary extends StatelessWidget {
+  const _BatchProductSummary({required this.product});
+
+  final Product product;
+
+  @override
+  Widget build(BuildContext context) {
+    final brand = product.brand?.trim() ?? '';
+    final netContent = product.netContent?.trim() ?? '';
+
+    return Card(
+      margin: EdgeInsets.zero,
+      color: AppColors.primaryDark,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.inventory_2_outlined,
+                  color: AppColors.primaryContainer,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Produto deste cadastro',
+                    style: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(color: AppColors.primaryContainer),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              product.name,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: AppColors.onAccent,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            if (brand.isNotEmpty || netContent.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                [
+                  if (brand.isNotEmpty) brand,
+                  if (netContent.isNotEmpty) netContent,
+                ].join(' • '),
+                style: const TextStyle(color: AppColors.primaryContainer),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 16,
+              runSpacing: 4,
+              children: [
+                Text(
+                  'GTIN ${product.gtin}',
+                  style: const TextStyle(color: AppColors.onAccent),
+                ),
+                Text(
+                  'Unidade ${product.unit.code}',
+                  style: const TextStyle(color: AppColors.onAccent),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ExpirationDateInputFormatter extends TextInputFormatter {
+  const _ExpirationDateInputFormatter();
+
+  static final _nonDigits = RegExp(r'[^0-9]');
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (!newValue.composing.isCollapsed) return newValue;
+
+    final digits = newValue.text.replaceAll(_nonDigits, '');
+    if (digits.length > 8) return oldValue;
+
+    final formatted = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i == 2 || i == 4) formatted.write('/');
+      formatted.write(digits[i]);
+    }
+    final text = formatted.toString();
+
+    int mapOffset(int offset) {
+      if (offset < 0) return text.length;
+      final digitCount = newValue.text
+          .substring(0, offset)
+          .replaceAll(_nonDigits, '')
+          .length;
+      return digitCount + (digitCount > 2 ? 1 : 0) + (digitCount > 4 ? 1 : 0);
+    }
+
+    return TextEditingValue(
+      text: text,
+      selection: newValue.selection.copyWith(
+        baseOffset: mapOffset(newValue.selection.baseOffset),
+        extentOffset: mapOffset(newValue.selection.extentOffset),
       ),
     );
   }

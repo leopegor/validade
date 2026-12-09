@@ -337,6 +337,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
           padding: const EdgeInsets.all(20),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -481,8 +482,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           );
                         },
                         loading: () => const LinearProgressIndicator(),
-                        error: (error, stack) =>
-                            const Text('Erro ao carregar categorias'),
+                        error: (error, stack) => TextButton(
+                          onPressed: () => ref.invalidate(sectorsProvider),
+                          child: const Text('Recarregar categorias'),
+                        ),
                       ),
                     ),
                   ],
@@ -556,7 +559,7 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
                           width: 22,
                           height: 22,
                           child: CircularProgressIndicator(
-                            color: Colors.white,
+                            color: AppColors.onAccent,
                             strokeWidth: 2,
                           ),
                         )

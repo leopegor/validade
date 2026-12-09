@@ -30,14 +30,14 @@ class UrgencyBadge extends StatelessWidget {
         color: urgency.backgroundColor,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: urgency.color.withValues(alpha: 0.4),
+          color: urgency.iconColor.withValues(alpha: 0.55),
           width: 1,
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(urgency.icon, size: 15, color: urgency.color),
+          Icon(urgency.icon, size: 15, color: urgency.iconColor),
           const SizedBox(width: 5),
           Text(
             text,

@@ -69,11 +69,11 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
         codes.firstOrNull;
     if (barcode == null) return;
 
-    _isProcessing = true;
+    setState(() => _isProcessing = true);
     try {
       await _handleBarcodeScanned(barcode);
     } finally {
-      _isProcessing = false;
+      if (mounted) setState(() => _isProcessing = false);
     }
   }
 
@@ -134,11 +134,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
         MediaQuery.orientationOf(context) == Orientation.landscape;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Ler Código de Barras'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-      ),
+      appBar: AppBar(title: const Text('Ler Código de Barras')),
       body: SafeArea(
         child: ModalRoute.isCurrentOf(context) == true
             ? LayoutBuilder(
@@ -163,13 +159,22 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
                           isLandscape,
                         ),
                       ),
+                      if (_isProcessing)
+                        const Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          child: LinearProgressIndicator(
+                            semanticsLabel: 'Consultando produto',
+                          ),
+                        ),
                       Positioned.fromRect(
                         rect: scanWindow,
                         child: IgnorePointer(
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               border: Border.all(
-                                color: Colors.greenAccent,
+                                color: AppColors.scanFrame,
                                 width: 2.5,
                               ),
                               borderRadius: BorderRadius.circular(16),
@@ -177,19 +182,28 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
                           ),
                         ),
                       ),
-                      const Positioned(
+                      Positioned(
                         left: 20,
                         right: 20,
                         bottom: 24,
-                        child: Text(
-                          'Posicione todo o código de barras dentro do retângulo.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            shadows: [
-                              Shadow(blurRadius: 4, color: Colors.black),
-                            ],
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: AppColors.textPrimary.withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              _isProcessing ? 'Consultando produto…' : 'Posicione todo o código de barras dentro do retângulo.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AppColors.onAccent,
+                                fontSize: 13,
+                              ),
+                            ),
                           ),
                         ),
                       ),

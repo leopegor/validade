@@ -78,6 +78,7 @@ class _FirstAccessScreenState extends ConsumerState<FirstAccessScreen> {
             padding: const EdgeInsets.all(24),
             child: Form(
               key: _formKey,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -182,6 +183,8 @@ class _FirstAccessScreenState extends ConsumerState<FirstAccessScreen> {
                     controller: _emailController,
                     readOnly: _isLoading,
                     keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    enableSuggestions: false,
                     textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
                       labelText: 'E-mail',
@@ -266,7 +269,7 @@ class _FirstAccessScreenState extends ConsumerState<FirstAccessScreen> {
                             width: 22,
                             height: 22,
                             child: CircularProgressIndicator(
-                              color: Colors.white,
+                              color: AppColors.onAccent,
                               strokeWidth: 2,
                             ),
                           )

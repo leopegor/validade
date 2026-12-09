@@ -12,7 +12,7 @@ abstract class SyncRepository {
     required String operation,
     required Map<String, dynamic> payload,
   });
-  Future<void> syncNow();
+  Future<void> syncNow({bool retryFailed = false});
   Future<void> clearCompletedQueue();
   Future<void> retryItem(String itemId);
   Future<void> resetCursor();

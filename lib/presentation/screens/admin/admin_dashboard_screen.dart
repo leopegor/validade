@@ -18,47 +18,6 @@ class AdminDashboardScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.primaryContainer,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Row(
-              children: [
-                Icon(
-                  Icons.security_rounded,
-                  color: AppColors.primary,
-                  size: 36,
-                ),
-                SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Painel de Controle Restrito',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Gerencie operadores, setores físicos, regras de alerta e conectividade.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-
           _buildAdminTile(
             context,
             icon: Icons.people_alt_rounded,
@@ -81,7 +40,7 @@ class AdminDashboardScreen extends StatelessWidget {
             context,
             icon: Icons.tune_rounded,
             title: 'Regras de Alerta e Prazos',
-            subtitle: 'Configurar faixas de dias para aviso prévio de vencimento (30d, 15d, 7d, 3d)',
+            subtitle: 'Defina com quantos dias de antecedência a equipe recebe avisos',
             route: RouteNames.adminAlertRules,
           ),
           const SizedBox(height: 12),
@@ -89,8 +48,8 @@ class AdminDashboardScreen extends StatelessWidget {
           _buildAdminTile(
             context,
             icon: Icons.sync_rounded,
-            title: 'Fila de Sincronização & Logs',
-            subtitle: 'Acompanhar status do Outbox, falhas de envio e forçar sincronização',
+            title: 'Fila de sincronização',
+            subtitle: 'Veja o que falta enviar, confira falhas e tente sincronizar novamente',
             route: RouteNames.adminSync,
           ),
         ],

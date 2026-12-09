@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/empty_state_widget.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -61,6 +64,11 @@ class DashboardScreen extends ConsumerWidget {
       child: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(dashboardMetricsProvider);
+          try {
+            await ref.read(dashboardMetricsProvider.future);
+          } on Exception {
+            // The metrics section displays the error and retry action.
+          }
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -102,26 +110,29 @@ class DashboardScreen extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Olá, ${currentUser?.fullName.split(' ').first ?? 'Operador'}!',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Olá, ${currentUser?.fullName.split(' ').first ?? 'Operador'}!',
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Supermercado • Setor Geral',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Colors.grey.shade600,
+                        const SizedBox(height: 2),
+                        Text(
+                          'Acompanhamento de validades',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 12),
                   CircleAvatar(
                     backgroundColor: AppColors.primaryContainer,
                     child: Text(
@@ -151,6 +162,7 @@ class DashboardScreen extends ConsumerWidget {
                               value: metrics.expiredCount.toString(),
                               icon: Icons.dangerous_rounded,
                               color: AppColors.statusExpired,
+                              iconColor: AppColors.statusExpiredIcon,
                               onTap: () =>
                                   context.go(RouteNames.expiredProducts),
                             ),
@@ -162,6 +174,7 @@ class DashboardScreen extends ConsumerWidget {
                               value: metrics.nearExpiryCount.toString(),
                               icon: Icons.warning_amber_rounded,
                               color: AppColors.statusWarning,
+                              iconColor: AppColors.statusWarningIcon,
                               onTap: () => context.go(RouteNames.alertRecords),
                             ),
                           ),
@@ -199,7 +212,11 @@ class DashboardScreen extends ConsumerWidget {
                     child: CircularProgressIndicator(),
                   ),
                 ),
-                error: (err, _) => Text('Erro ao carregar indicadores: $err'),
+                error: (_, _) => EmptyStateWidget.retry(
+                  title: 'Falha ao carregar',
+                  message: 'Não foi possível carregar indicadores.',
+                  onAction: () => ref.invalidate(dashboardMetricsProvider),
+                ),
               ),
               const SizedBox(height: 24),
 
@@ -260,7 +277,7 @@ class DashboardScreen extends ConsumerWidget {
                       width: double.infinity,
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.surface,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: AppColors.outlineVariant),
                       ),
@@ -318,7 +335,9 @@ class DashboardScreen extends ConsumerWidget {
                             ),
                             child: Icon(
                               record.urgency?.icon ?? Icons.alarm,
-                              color: record.urgency?.color ?? AppColors.primary,
+                              color:
+                                  record.urgency?.iconColor ??
+                                  AppColors.primary,
                             ),
                           ),
                           title: Row(

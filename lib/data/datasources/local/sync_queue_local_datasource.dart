@@ -23,13 +23,11 @@ class SyncQueueLocalDataSource {
     );
   }
 
-  Future<List<SyncQueueItemModel>> getPendingItems({int maxRetries = 5}) async {
+  Future<List<SyncQueueItemModel>> getPendingItems() async {
     final db = await _db;
     final results = await db.query(
       'sync_queue',
-      where:
-          "status IN ('pending', 'failed', 'processing') AND retry_count < ?",
-      whereArgs: [maxRetries],
+      where: "status IN ('pending', 'failed', 'processing')",
       orderBy: 'created_at ASC',
     );
     return results.map((m) => SyncQueueItemModel.fromMap(m)).toList();
@@ -126,6 +124,16 @@ class SyncQueueLocalDataSource {
     } else {
       await db.update('sync_queue', updates, where: 'id = ?', whereArgs: [id]);
     }
+  }
+
+  Future<void> rescheduleFailedItems() async {
+    final db = await _db;
+    await db.update('sync_queue', {
+      'status': 'pending',
+      'retry_count': 0,
+      'next_attempt_at': null,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, where: "status = 'failed'");
   }
 
   Future<void> removeItem(String id) async {

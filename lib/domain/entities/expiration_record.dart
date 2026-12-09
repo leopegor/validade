@@ -13,6 +13,7 @@ class ExpirationRecord {
   final DateTime expirationDate;
   final String status; // 'active', 'closed'
   final String? notes;
+  final String? photoWebpBase64;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? syncedAt;
@@ -35,6 +36,7 @@ class ExpirationRecord {
     required this.expirationDate,
     this.status = 'active',
     this.notes,
+    this.photoWebpBase64,
     required this.createdAt,
     required this.updatedAt,
     this.syncedAt,
@@ -60,6 +62,7 @@ class ExpirationRecord {
     DateTime? expirationDate,
     String? status,
     String? notes,
+    String? photoWebpBase64,
     DateTime? createdAt,
     DateTime? updatedAt,
     DateTime? syncedAt,
@@ -80,6 +83,7 @@ class ExpirationRecord {
       expirationDate: expirationDate ?? this.expirationDate,
       status: status ?? this.status,
       notes: notes ?? this.notes,
+      photoWebpBase64: photoWebpBase64 ?? this.photoWebpBase64,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       syncedAt: syncedAt ?? this.syncedAt,

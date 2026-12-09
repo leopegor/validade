@@ -246,6 +246,7 @@ class ExpirationRepositoryImpl implements ExpirationRepository {
       expirationDate: record.expirationDate,
       status: record.quantity > 0 ? 'active' : 'closed',
       notes: record.notes?.trim(),
+      photoWebpBase64: record.photoWebpBase64,
       createdAt: createdAt ?? record.createdAt,
       updatedAt: DateTime.now().toUtc(),
     );

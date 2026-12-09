@@ -64,7 +64,7 @@ class AppScaffold extends ConsumerWidget {
                 style: const TextStyle(fontSize: 12),
               ),
               currentAccountPicture: CircleAvatar(
-                backgroundColor: Colors.white,
+                backgroundColor: AppColors.surface,
                 child: Text(
                   authUser?.fullName.isNotEmpty == true
                       ? authUser!.fullName[0].toUpperCase()
@@ -183,8 +183,14 @@ class AppScaffold extends ConsumerWidget {
             ],
             const Divider(),
             ListTile(
-              leading: const Icon(Icons.logout_rounded, color: Colors.red),
-              title: const Text('Sair', style: TextStyle(color: Colors.red)),
+              leading: const Icon(
+                Icons.logout_rounded,
+                color: AppColors.statusExpired,
+              ),
+              title: const Text(
+                'Sair',
+                style: TextStyle(color: AppColors.statusExpired),
+              ),
               onTap: () async {
                 Navigator.pop(context);
                 await ref.read(authStateProvider.notifier).logout();

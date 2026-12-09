@@ -23,6 +23,18 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
   final _searchController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    _searchController.text = ref.read(productSearchQueryProvider);
+  }
+
+  void _clearFilters() {
+    _searchController.clear();
+    ref.read(productSearchQueryProvider.notifier).state = '';
+    ref.read(productSectorFilterProvider.notifier).state = null;
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -61,12 +73,14 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
               controller: _searchController,
+              textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: 'Pesquisar produto, marca ou código GTIN...',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear_rounded),
+                        tooltip: 'Limpar pesquisa',
                         onPressed: () {
                           _searchController.clear();
                           ref.read(productSearchQueryProvider.notifier).state =
@@ -136,16 +150,22 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
             child: productsAsync.when(
               data: (products) {
                 if (products.isEmpty) {
+                  final hasFilters =
+                      _searchController.text.trim().isNotEmpty ||
+                      selectedSectorId != null;
                   return EmptyStateWidget(
-                    icon: Icons.inventory_2_outlined,
-                    title: 'Nenhum produto encontrado',
-                    message: _searchController.text.isNotEmpty
-                        ? 'Tente buscar com outros termos ou cadastre este novo produto.'
-                        : 'Cadastre os produtos do supermercado para iniciar o controle de validade.',
-                    actionLabel: isAdmin ? 'Cadastrar Produto' : null,
-                    onAction: isAdmin
-                        ? () => context.push(RouteNames.productForm)
-                        : null,
+                    icon: hasFilters
+                        ? Icons.search_off_rounded
+                        : Icons.inventory_2_outlined,
+                    title: hasFilters
+                        ? 'Nenhum produto com esses filtros'
+                        : 'Nenhum produto cadastrado',
+                    message: hasFilters
+                        ? 'Limpe a busca e o setor para ver todo o catálogo.'
+                        : 'Os produtos cadastrados aparecerão aqui.',
+                    actionLabel: hasFilters ? 'Limpar filtros' : null,
+                    actionIcon: Icons.filter_alt_off_outlined,
+                    onAction: hasFilters ? _clearFilters : null,
                   );
                 }
 
@@ -223,7 +243,11 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, _) => Center(child: Text('Erro: ${err.toString()}')),
+              error: (_, _) => EmptyStateWidget.retry(
+                title: 'Falha ao carregar',
+                message: 'Não foi possível carregar produtos.',
+                onAction: () => ref.invalidate(productListProvider),
+              ),
             ),
           ),
         ],

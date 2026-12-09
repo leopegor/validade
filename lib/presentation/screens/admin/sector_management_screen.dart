@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/empty_state_widget.dart';
+
 import '../../widgets/app_bottom_navigation_bar.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -106,7 +108,12 @@ class SectorManagementScreen extends ConsumerWidget {
       body: sectorsAsync.when(
         data: (sectors) {
           if (sectors.isEmpty) {
-            return const Center(child: Text('Nenhum setor cadastrado.'));
+            return const EmptyStateWidget(
+              icon: Icons.storefront_outlined,
+              title: 'Nenhum setor cadastrado',
+              message:
+                  'Use Novo setor para organizar produtos por área da loja.',
+            );
           }
 
           return ListView.separated(
@@ -163,7 +170,7 @@ class SectorManagementScreen extends ConsumerWidget {
                           sector.isActive ? Icons.toggle_on : Icons.toggle_off,
                           color: sector.isActive
                               ? AppColors.primary
-                              : Colors.grey,
+                              : AppColors.textMuted,
                           size: 32,
                         ),
                         tooltip: sector.isActive
@@ -192,7 +199,11 @@ class SectorManagementScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Erro: $err')),
+        error: (_, _) => EmptyStateWidget.retry(
+          title: 'Falha ao carregar',
+          message: 'Não foi possível carregar setores.',
+          onAction: () => ref.invalidate(allSectorsAdminProvider),
+        ),
       ),
     );
   }

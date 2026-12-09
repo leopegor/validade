@@ -43,12 +43,14 @@ class _AlertRecordsScreenState extends ConsumerState<AlertRecordsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
               controller: _searchController,
+              textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: 'Filtrar por produto ou lote...',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear_rounded),
+                        tooltip: 'Limpar pesquisa',
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _searchQuery = '');
@@ -134,10 +136,28 @@ class _AlertRecordsScreenState extends ConsumerState<AlertRecordsScreen> {
                 }).toList();
 
                 if (filtered.isEmpty) {
+                  if (_searchQuery.isNotEmpty || selectedSectorId != null) {
+                    return EmptyStateWidget(
+                      icon: Icons.search_off_rounded,
+                      title: 'Nenhum alerta com esses filtros',
+                      message:
+                          'Limpe a busca e o setor para ver todos os alertas.',
+                      actionLabel: 'Limpar filtros',
+                      actionIcon: Icons.filter_alt_off_outlined,
+                      onAction: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                        ref
+                                .read(expirationSectorFilterProvider.notifier)
+                                .state =
+                            null;
+                      },
+                    );
+                  }
                   return const EmptyStateWidget(
                     icon: Icons.check_circle_outline_rounded,
                     title: 'Nenhum alerta pendente',
-                    message: 'Todos os produtos registrados estão dentro do prazo seguro de validade.',
+                    message: 'Os lotes próximos ao vencimento aparecem aqui.',
                   );
                 }
 
@@ -166,7 +186,8 @@ class _AlertRecordsScreenState extends ConsumerState<AlertRecordsScreen> {
                           ),
                           child: Icon(
                             record.urgency?.icon ?? Icons.alarm,
-                            color: record.urgency?.color ?? AppColors.primary,
+                            color:
+                                record.urgency?.iconColor ?? AppColors.primary,
                           ),
                         ),
                         title: Row(
@@ -226,7 +247,11 @@ class _AlertRecordsScreenState extends ConsumerState<AlertRecordsScreen> {
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, _) => Center(child: Text('Erro: $err')),
+              error: (_, _) => EmptyStateWidget.retry(
+                title: 'Falha ao carregar',
+                message: 'Não foi possível carregar alertas de validade.',
+                onAction: () => ref.invalidate(activeExpirationRecordsProvider),
+              ),
             ),
           ),
         ],

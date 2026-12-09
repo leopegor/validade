@@ -8,6 +8,7 @@ class EmptyStateWidget extends StatelessWidget {
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final IconData? actionIcon;
 
   const EmptyStateWidget({
     super.key,
@@ -16,15 +17,25 @@ class EmptyStateWidget extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.actionIcon = Icons.add_rounded,
   });
+
+  const EmptyStateWidget.retry({
+    super.key,
+    required this.title,
+    required this.message,
+    required this.onAction,
+  }) : icon = Icons.error_outline_rounded,
+       actionLabel = 'Tentar novamente',
+       actionIcon = Icons.refresh_rounded;
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               padding: const EdgeInsets.all(20),
@@ -56,13 +67,11 @@ class EmptyStateWidget extends StatelessWidget {
             ),
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 24),
-              ElevatedButton.icon(
+              FilledButton.icon(
                 onPressed: onAction,
-                icon: const Icon(Icons.add_rounded),
+                icon: actionIcon == null ? null : Icon(actionIcon),
                 label: Text(actionLabel!),
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(200, 48),
-                ),
+                style: FilledButton.styleFrom(minimumSize: const Size(200, 48)),
               ),
             ],
           ],

@@ -4,7 +4,7 @@ import 'migration_v1.dart';
 import 'migration_v2.dart';
 
 class SchemaMigrations {
-  static const int currentVersion = 2;
+  static const int currentVersion = 3;
 
   static Future<void> onConfigure(Database db) async {
     // Habilita chaves estrangeiras no SQLite
@@ -27,6 +27,11 @@ class SchemaMigrations {
           break;
         case 2:
           await executeMigrationV2(db);
+          break;
+        case 3:
+          await db.execute(
+            'ALTER TABLE expiration_records ADD COLUMN photo_webp_base64 TEXT',
+          );
           break;
       }
     }

@@ -235,7 +235,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       child: Text(
                         user?.role.label ?? 'Funcionário',
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: AppColors.onAccent,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
@@ -268,23 +268,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
-                        const Text('Estado atual:'),
+                        const Text('Estado atual'),
                         Text(
-                          syncStatusAsync.value?.label ?? 'Sincronizado',
+                          syncStatusAsync.value?.label ??
+                              (syncStatusAsync.hasError
+                                  ? 'Status indisponível'
+                                  : 'Verificando…'),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
-                        const Text('Itens pendentes na fila:'),
+                        const Text('Itens pendentes na fila'),
                         Text(
-                          '${pendingCountAsync.value ?? 0}',
+                          pendingCountAsync.value?.toString() ??
+                              (pendingCountAsync.hasError
+                                  ? 'Indisponível'
+                                  : 'Verificando…'),
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ],
@@ -302,7 +310,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         }
                       },
                       icon: const Icon(Icons.sync_rounded),
-                      label: const Text('Forçar Sincronização Agora'),
+                      label: const Text('Sincronizar agora'),
                     ),
                   ],
                 ),
@@ -412,7 +420,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   title: 'Encerrar Sessão',
                   content: 'Deseja realmente sair da sua conta?',
                   confirmLabel: 'Sair',
-                  confirmColor: Colors.red,
+                  confirmColor: AppColors.statusExpired,
                 );
 
                 if (confirmed) {
@@ -425,7 +433,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               icon: const Icon(Icons.logout_rounded),
               label: const Text('Sair do Aplicativo'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red.shade700,
+                backgroundColor: AppColors.statusExpired,
                 minimumSize: const Size.fromHeight(48),
               ),
             ),

@@ -62,6 +62,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
         title: const Text('Redefinir Senha'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: 'Voltar para entrar',
           onPressed: () => context.go(RouteNames.login),
         ),
       ),
@@ -112,6 +113,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                 )
               : Form(
                   key: _formKey,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -141,6 +143,10 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                         controller: _emailController,
                         readOnly: _isLoading,
                         keyboardType: TextInputType.emailAddress,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) => _handleReset(),
                         decoration: const InputDecoration(
                           labelText: 'E-mail cadastrado',
                           prefixIcon: Icon(Icons.email_outlined),
@@ -161,7 +167,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                                 width: 20,
                                 height: 20,
                                 child: CircularProgressIndicator(
-                                  color: Colors.white,
+                                  color: AppColors.onAccent,
                                   strokeWidth: 2,
                                 ),
                               )

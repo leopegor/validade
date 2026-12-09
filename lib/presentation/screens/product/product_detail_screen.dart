@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
+import '../../widgets/empty_state_widget.dart';
 
 import '../../widgets/app_bottom_navigation_bar.dart';
 
@@ -32,7 +36,7 @@ class ProductDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Detalhes do Produto'),
         actions: [
-          if (currentUser?.isAdmin == true) ...[
+          if (currentUser?.isAdmin == true && productAsync.value != null) ...[
             IconButton(
               icon: const Icon(Icons.edit_outlined),
               tooltip: 'Editar Produto',
@@ -76,16 +80,21 @@ class ProductDetailScreen extends ConsumerWidget {
           ],
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          final product = productAsync.value;
-          if (product != null) {
-            context.push(RouteNames.batchExpirationRegister, extra: product);
-          }
-        },
-        icon: const Icon(Icons.add_alarm_rounded),
-        label: const Text('Registrar Validade'),
-      ),
+      floatingActionButton: productAsync.value == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () {
+                final product = productAsync.value;
+                if (product != null) {
+                  context.push(
+                    RouteNames.batchExpirationRegister,
+                    extra: product,
+                  );
+                }
+              },
+              icon: const Icon(Icons.add_alarm_rounded),
+              label: const Text('Registrar Validade'),
+            ),
       body: productAsync.when(
         data: (product) {
           if (product == null) {
@@ -206,7 +215,7 @@ class ProductDetailScreen extends ConsumerWidget {
                       return Container(
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.surface,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: AppColors.outlineVariant),
                         ),
@@ -328,6 +337,18 @@ class ProductDetailScreen extends ConsumerWidget {
                                     ),
                                   ),
                                 ],
+                                if (record.notes case final notes?
+                                    when notes.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text('Observações: $notes'),
+                                ],
+                                if (record.photoWebpBase64 case final photo?)
+                                  TextButton.icon(
+                                    onPressed: () =>
+                                        _showBatchPhoto(context, photo),
+                                    icon: const Icon(Icons.image_outlined),
+                                    label: const Text('Ver foto do lote'),
+                                  ),
                                 const Divider(height: 16),
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.end,
@@ -377,7 +398,7 @@ class ProductDetailScreen extends ConsumerWidget {
                                       IconButton(
                                         icon: const Icon(
                                           Icons.delete_outline,
-                                          color: Colors.red,
+                                          color: AppColors.statusExpired,
                                           size: 20,
                                         ),
                                         tooltip: 'Excluir registro',
@@ -388,7 +409,8 @@ class ProductDetailScreen extends ConsumerWidget {
                                                 title: 'Excluir Registro',
                                                 content: 'Tem certeza que deseja excluir este registro de validade?',
                                                 confirmLabel: 'Excluir',
-                                                confirmColor: Colors.red,
+                                                confirmColor:
+                                                    AppColors.statusExpired,
                                               );
                                           if (!context.mounted) return;
                                           if (confirmed) {
@@ -415,16 +437,61 @@ class ProductDetailScreen extends ConsumerWidget {
                   },
                   loading: () =>
                       const Center(child: CircularProgressIndicator()),
-                  error: (err, _) => Text('Erro ao carregar validades: $err'),
+                  error: (_, _) => EmptyStateWidget.retry(
+                    title: 'Falha ao carregar validades',
+                    message:
+                        'Não foi possível consultar os lotes deste produto.',
+                    onAction: () => ref.invalidate(
+                      productExpirationRecordsProvider(productId),
+                    ),
+                  ),
                 ),
               ],
             ),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Erro: $err')),
+        error: (_, _) => EmptyStateWidget.retry(
+          title: 'Falha ao carregar',
+          message: 'Não foi possível carregar produto.',
+          onAction: () => ref.invalidate(productDetailProvider(productId)),
+        ),
       ),
     );
+  }
+
+  Future<void> _showBatchPhoto(BuildContext context, String encoded) async {
+    try {
+      final bytes = base64Decode(encoded);
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Foto do lote'),
+          content: SizedBox(
+            width: 420,
+            child: InteractiveViewer(
+              child: Image.memory(
+                bytes,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) =>
+                    const Text('Não foi possível abrir a foto salva.'),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Fechar'),
+            ),
+          ],
+        ),
+      );
+    } on FormatException {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível abrir a foto salva.')),
+      );
+    }
   }
 
   Future<void> _runAction(

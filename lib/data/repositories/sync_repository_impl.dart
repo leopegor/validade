@@ -106,7 +106,7 @@ class SyncRepositoryImpl implements SyncRepository {
   void _updateStatus(SyncStatus status, {String? error}) {
     _currentStatus = status;
     if (error != null) _lastError = error;
-    if (status == SyncStatus.synced) _lastError = null;
+    if (status != SyncStatus.error) _lastError = null;
     if (!_statusController.isClosed) _statusController.add(status);
   }
 
@@ -144,7 +144,7 @@ class SyncRepositoryImpl implements SyncRepository {
   }
 
   @override
-  Future<void> syncNow() async {
+  Future<void> syncNow({bool retryFailed = false}) async {
     if (_isSyncing) return;
     _isSyncing = true;
     try {
@@ -158,7 +158,16 @@ class SyncRepositoryImpl implements SyncRepository {
         return;
       }
 
+      if (!_supabaseDataSource.hasAuthenticatedSession) {
+        _updateStatus(
+          SyncStatus.error,
+          error: 'Reconecte sua conta ao Supabase para sincronizar.',
+        );
+        return;
+      }
+
       _updateStatus(SyncStatus.syncing);
+      if (retryFailed) await _queueDataSource.rescheduleFailedItems();
       await _pushQueue();
       await _pullRemoteChanges();
       await _queueDataSource.clearCompleted();
@@ -177,13 +186,15 @@ class SyncRepositoryImpl implements SyncRepository {
       now: now,
       staleBefore: now.subtract(const Duration(minutes: 5)),
     );
+    if (items.isEmpty) return;
+    final companyId = await _supabaseDataSource.getActiveCompanyId();
     for (final item in items) {
       try {
         await _queueDataSource.updateItemStatus(
           id: item.id,
           status: 'processing',
         );
-        await _supabaseDataSource.pushQueueItem(item);
+        await _supabaseDataSource.pushQueueItem(item, companyId: companyId);
         await _queueDataSource.removeItem(item.id);
       } catch (e) {
         final retries = item.retryCount + 1;

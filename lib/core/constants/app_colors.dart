@@ -1,58 +1,53 @@
 import 'package:flutter/material.dart';
 
-/// Paleta de cores moderna e profissional do aplicativo
+/// Paleta da interface e dos estados de validade.
 class AppColors {
   AppColors._();
 
-  // Cores Primárias (Emerald/Teal - Frescor, Confiança e Supermercado)
-  static const Color primary = Color(0xFF0F766E);
-  static const Color primaryDark = Color(0xFF115E59);
-  static const Color primaryLight = Color(0xFF14B8A6);
-  static const Color primaryContainer = Color(0xFFCCFBF1);
-  static const Color onPrimaryContainer = Color(0xFF134E4A);
+  static const Color primary = Color(0xFF303136);
+  static const Color primaryDark = Color(0xFF242529);
+  static const Color primaryLight = Color(0xFF76777D);
+  static const Color primaryContainer = Color(0xFFDDDEE1);
+  static const Color onPrimaryContainer = primaryDark;
+  static const Color onAccent = Color(0xFFF7F7F8);
 
-  // Cores Secundárias e Acentos
-  static const Color secondary = Color(0xFF0284C7);
-  static const Color secondaryContainer = Color(0xFFE0F2FE);
-  static const Color accent = Color(0xFFF59E0B);
+  static const Color secondary = Color(0xFF505158);
+  static const Color secondaryContainer = Color(0xFFE2E3E6);
+  static const Color accent = Color(0xFF805000);
 
-  // Superfícies e Fundos
-  static const Color background = Color(0xFFF8FAFC);
-  static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceVariant = Color(0xFFF1F5F9);
-  static const Color outline = Color(0xFFCBD5E1);
-  static const Color outlineVariant = Color(0xFFE2E8F0);
+  static const Color background = Color(0xFFE9EAED);
+  static const Color surface = Color(0xFFF2F2F4);
+  static const Color surfaceVariant = Color(0xFFE1E2E6);
+  static const Color outline = Color(0xFF82838B);
+  static const Color outlineVariant = Color(0xFFD0D1D6);
 
-  // Textos
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF475569);
-  static const Color textMuted = Color(0xFF94A3B8);
+  static const Color textPrimary = Color(0xFF222327);
+  static const Color textSecondary = Color(0xFF45464C);
+  static const Color textMuted = Color(0xFF585960);
 
-  // Estados Semânticos de Vencimento
-  static const Color statusNormal = Color(
-    0xFF10B981,
-  ); // Verde - Dentro da validade
-  static const Color statusNear = Color(
-    0xFF3B82F6,
-  ); // Azul - Próximo (ex: 30 dias)
-  static const Color statusWarning = Color(
-    0xFFF59E0B,
-  ); // Âmbar - Alerta (ex: 15 dias)
-  static const Color statusCritical = Color(
-    0xFFEA580C,
-  ); // Laranja Escuro - Crítico (ex: <= 3 dias)
-  static const Color statusExpired = Color(0xFFDC2626); // Vermelho - Vencido
+  static const Color statusNormal = Color(0xFF006635);
+  static const Color statusNear = Color(0xFF124CB7);
+  static const Color statusWarning = accent;
+  static const Color statusCritical = Color(0xFFA43200);
+  static const Color statusExpired = Color(0xFFB5112F);
 
-  // Cores de Fundo Suave para Badges de Urgência
-  static const Color statusNormalBg = Color(0xFFD1FAE5);
-  static const Color statusNearBg = Color(0xFFDBEAFE);
-  static const Color statusWarningBg = Color(0xFFFEF3C7);
-  static const Color statusCriticalBg = Color(0xFFFFEDD5);
-  static const Color statusExpiredBg = Color(0xFFFEE2E2);
+  static const Color statusNormalBg = Color(0xFFD0F6DF);
+  static const Color statusNearBg = Color(0xFFDAE8FF);
+  static const Color statusWarningBg = Color(0xFFFFE6A3);
+  static const Color statusCriticalBg = Color(0xFFFFDCC7);
+  static const Color statusExpiredBg = Color(0xFFFFD9E1);
 
-  // Sincronização
-  static const Color syncSuccess = Color(0xFF10B981);
-  static const Color syncPending = Color(0xFFF59E0B);
-  static const Color syncActive = Color(0xFF0284C7);
-  static const Color syncError = Color(0xFFEF4444);
+  // Ícones de status usam cores mais vivas que os textos dos indicadores.
+  static const Color statusNormalIcon = Color(0xFF087E42);
+  static const Color statusNearIcon = Color(0xFF205DE0);
+  static const Color statusWarningIcon = Color(0xFFAC6500);
+  static const Color statusCriticalIcon = Color(0xFFD13D00);
+  static const Color statusExpiredIcon = Color(0xFFDF1741);
+
+  static const Color syncSuccess = statusNormal;
+  static const Color syncPending = statusWarning;
+  static const Color syncActive = statusNear;
+  static const Color syncError = statusExpired;
+
+  static const Color scanFrame = Color(0xFF60F5A3);
 }

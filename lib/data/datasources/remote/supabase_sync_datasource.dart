@@ -19,12 +19,46 @@ class SupabaseSyncDataSource {
 
   bool get isConfigured => _client != null;
 
-  Future<void> pushQueueItem(SyncQueueItemModel item) async {
+  bool get hasAuthenticatedSession => _client?.auth.currentSession != null;
+
+  Future<String?> getActiveCompanyId() async {
+    final userId = _client?.auth.currentUser?.id;
+    if (userId == null) return null;
+
+    try {
+      final profile = await _client!
+          .from('users')
+          .select('company_id')
+          .eq('id', userId)
+          .eq('is_active', true)
+          .maybeSingle();
+      final companyId = profile?['company_id'] as String?;
+      if (companyId == null || companyId.isEmpty) {
+        throw StateError('A conta autenticada precisa de uma empresa ativa.');
+      }
+      return companyId;
+    } on PostgrestException catch (error) {
+      // Bases anteriores à separação por empresa não possuem essa coluna.
+      if (error.code == '42703' && error.message.contains('company_id')) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> pushQueueItem(
+    SyncQueueItemModel item, {
+    String? companyId,
+  }) async {
     if (!isConfigured) return;
 
     final table = item.entityName;
     final raw = jsonDecode(item.payloadJson) as Map<String, dynamic>;
-    final payload = sanitizePayloadForPostgres(table, raw);
+    final payload = sanitizePayloadForPostgres(
+      table,
+      raw,
+      companyId: companyId,
+    );
 
     if (table == 'app_configurations') {
       await _client!.from(table).upsert(payload, onConflict: 'key');
@@ -142,8 +176,9 @@ class SupabaseSyncDataSource {
 
 Map<String, dynamic> sanitizePayloadForPostgres(
   String table,
-  Map<String, dynamic> raw,
-) {
+  Map<String, dynamic> raw, {
+  String? companyId,
+}) {
   final clean = Map<String, dynamic>.from(raw);
   clean.removeWhere((key, _) {
     if (key == 'synced_at') return true;
@@ -169,6 +204,14 @@ Map<String, dynamic> sanitizePayloadForPostgres(
     if (clean.containsKey(key)) {
       clean[key] = clean[key] == 1 || clean[key] == true;
     }
+  }
+  if (companyId != null &&
+      (table == 'products' || table == 'expiration_records')) {
+    final existingCompanyId = clean['company_id'];
+    if (existingCompanyId != null && existingCompanyId != companyId) {
+      throw StateError('O item está vinculado a outra empresa.');
+    }
+    clean['company_id'] = companyId;
   }
   return clean;
 }

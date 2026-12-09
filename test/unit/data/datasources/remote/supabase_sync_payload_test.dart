@@ -34,4 +34,26 @@ void main() {
     expect(clean['quantity'], equals(3.5));
     expect(clean['status'], equals('active'));
   });
+
+  test('inclui a empresa autenticada em produtos e lotes legados', () {
+    for (final table in ['products', 'expiration_records']) {
+      final raw = {'id': 'item'};
+      final clean = sanitizePayloadForPostgres(
+        table,
+        raw,
+        companyId: 'empresa',
+      );
+      expect(clean['company_id'], 'empresa');
+      expect(raw, isNot(contains('company_id')));
+    }
+  });
+
+  test('recusa item que já pertence a outra empresa', () {
+    expect(
+      () => sanitizePayloadForPostgres('expiration_records', {
+        'company_id': 'outra-empresa',
+      }, companyId: 'empresa'),
+      throwsStateError,
+    );
+  });
 }

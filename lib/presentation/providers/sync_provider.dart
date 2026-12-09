@@ -1,4 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/errors/failures.dart';
+import 'auth_provider.dart';
 
 import '../../domain/entities/sync_status.dart';
 import 'app_providers.dart';
@@ -23,8 +27,29 @@ class SyncActions {
 
   Future<void> syncNow() async {
     final syncRepo = _ref.read(syncRepositoryProvider);
-    await syncRepo.syncNow();
+    await syncRepo.syncNow(retryFailed: true);
     _ref.invalidate(pendingSyncCountProvider);
+  }
+
+  Future<void> reconnect(String password) async {
+    final user = _ref.read(authStateProvider).value;
+    final remoteAuth = _ref.read(supabaseAuthDataSourceProvider);
+    if (user == null || !remoteAuth.isConfigured) {
+      throw const AuthFailure('A conexão com o Supabase está indisponível.');
+    }
+
+    try {
+      await remoteAuth.signIn(user.email, password, expectedUserId: user.id);
+    } on AuthException catch (error) {
+      throw AuthFailure(switch (error.code) {
+        'invalid_credentials' =>
+          'O e-mail ou a senha foram recusados pelo Supabase.',
+        'email_not_confirmed' =>
+          'Confirme o e-mail da conta no Supabase antes de sincronizar.',
+        'local_user_mismatch' => error.message,
+        _ => 'Não foi possível autenticar no Supabase. Tente novamente com internet.',
+      });
+    }
   }
 
   Future<void> retryItem(String itemId) async {

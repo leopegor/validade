@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/empty_state_widget.dart';
+
 import '../../widgets/app_bottom_navigation_bar.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -260,7 +262,11 @@ class AlertRulesScreen extends ConsumerWidget {
       body: configsAsync.when(
         data: (configs) {
           if (configs.isEmpty) {
-            return const Center(child: Text('Nenhuma regra configurada.'));
+            return const EmptyStateWidget(
+              icon: Icons.notifications_none_rounded,
+              title: 'Nenhuma regra de alerta',
+              message: 'Use Nova faixa para definir quando a equipe deve receber avisos.',
+            );
           }
 
           return ListView.separated(
@@ -284,7 +290,7 @@ class AlertRulesScreen extends ConsumerWidget {
                     ),
                     child: Icon(
                       config.urgencyLevel.icon,
-                      color: config.urgencyLevel.color,
+                      color: config.urgencyLevel.iconColor,
                     ),
                   ),
                   title: Text(
@@ -313,7 +319,7 @@ class AlertRulesScreen extends ConsumerWidget {
                       IconButton(
                         icon: const Icon(
                           Icons.delete_outline,
-                          color: Colors.red,
+                          color: AppColors.statusExpired,
                           size: 20,
                         ),
                         tooltip: 'Remover',
@@ -323,7 +329,7 @@ class AlertRulesScreen extends ConsumerWidget {
                             title: 'Excluir Faixa de Alerta',
                             content: 'Deseja remover a regra "${config.name}"?',
                             confirmLabel: 'Excluir',
-                            confirmColor: Colors.red,
+                            confirmColor: AppColors.statusExpired,
                           );
                           if (confirmed) {
                             await ref
@@ -341,7 +347,11 @@ class AlertRulesScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Erro: $err')),
+        error: (_, _) => EmptyStateWidget.retry(
+          title: 'Falha ao carregar',
+          message: 'Não foi possível carregar regras de alerta.',
+          onAction: () => ref.invalidate(alertConfigsAdminProvider),
+        ),
       ),
     );
   }

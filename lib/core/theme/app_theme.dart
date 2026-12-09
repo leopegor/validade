@@ -8,24 +8,42 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.light(
+      colorScheme: const ColorScheme.light(
         primary: AppColors.primary,
-        onPrimary: Colors.white,
+        onPrimary: AppColors.onAccent,
         primaryContainer: AppColors.primaryContainer,
         onPrimaryContainer: AppColors.onPrimaryContainer,
         secondary: AppColors.secondary,
-        onSecondary: Colors.white,
+        onSecondary: AppColors.onAccent,
+        secondaryContainer: AppColors.secondaryContainer,
+        onSecondaryContainer: AppColors.textPrimary,
         surface: AppColors.surface,
+        surfaceDim: AppColors.background,
+        surfaceBright: AppColors.onAccent,
+        surfaceContainerLowest: AppColors.onAccent,
+        surfaceContainerLow: AppColors.surface,
+        surfaceContainer: AppColors.background,
+        surfaceContainerHigh: AppColors.surfaceVariant,
+        surfaceContainerHighest: AppColors.surfaceVariant,
+        onSurfaceVariant: AppColors.textSecondary,
+        outline: AppColors.outline,
+        outlineVariant: AppColors.outlineVariant,
+        inverseSurface: AppColors.textPrimary,
+        onInverseSurface: AppColors.onAccent,
+        inversePrimary: AppColors.primaryContainer,
+        errorContainer: AppColors.statusExpiredBg,
+        onErrorContainer: AppColors.statusExpired,
         onSurface: AppColors.textPrimary,
         error: AppColors.statusExpired,
-        onError: Colors.white,
+        onError: AppColors.onAccent,
       ),
       scaffoldBackgroundColor: AppColors.background,
       appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
-        scrolledUnderElevation: 1,
+        scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
           fontSize: 18,
@@ -33,6 +51,21 @@ class AppTheme {
           color: AppColors.textPrimary,
         ),
       ),
+      navigationBarTheme: const NavigationBarThemeData(
+        backgroundColor: AppColors.surface,
+        indicatorColor: AppColors.primaryContainer,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+      ),
+      drawerTheme: const DrawerThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dividerTheme: const DividerThemeData(color: AppColors.outlineVariant),
       cardTheme: CardThemeData(
         color: AppColors.surface,
         elevation: 0,
@@ -45,7 +78,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.onAccent,
           minimumSize: const Size.fromHeight(50),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
@@ -67,7 +100,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: AppColors.surface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 16,
@@ -89,12 +122,12 @@ class AppTheme {
           borderSide: const BorderSide(color: AppColors.statusExpired),
         ),
         labelStyle: const TextStyle(color: AppColors.textSecondary),
-        hintStyle: const TextStyle(color: AppColors.textMuted),
+        hintStyle: const TextStyle(color: AppColors.textSecondary),
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 3,
+        foregroundColor: AppColors.onAccent,
+        elevation: 1,
       ),
     );
   }

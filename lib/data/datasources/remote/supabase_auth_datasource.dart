@@ -11,12 +11,23 @@ class SupabaseAuthDataSource {
 
   String? get currentUserId => _client?.auth.currentUser?.id;
 
-  Future<void> signIn(String email, String password) async {
+  Future<void> signIn(
+    String email,
+    String password, {
+    String? expectedUserId,
+  }) async {
     if (!isConfigured) return;
-    await _client!.auth.signInWithPassword(
+    final response = await _client!.auth.signInWithPassword(
       email: email.trim(),
       password: password,
     );
+    if (expectedUserId != null && response.user?.id != expectedUserId) {
+      await _client.auth.signOut(scope: SignOutScope.local);
+      throw const AuthException(
+        'A conta do Supabase tem um ID diferente da conta vinculada aos registros locais.',
+        code: 'local_user_mismatch',
+      );
+    }
   }
 
   Future<void> signUp(String email, String password, String fullName) async {

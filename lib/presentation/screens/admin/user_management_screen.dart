@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/empty_state_widget.dart';
+
 import '../../widgets/app_bottom_navigation_bar.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -137,7 +139,11 @@ class UserManagementScreen extends ConsumerWidget {
       body: usersAsync.when(
         data: (users) {
           if (users.isEmpty) {
-            return const Center(child: Text('Nenhum usuário cadastrado.'));
+            return const EmptyStateWidget(
+              icon: Icons.people_outline_rounded,
+              title: 'Nenhum funcionário cadastrado',
+              message: 'Use Novo funcionário para cadastrar alguém da equipe.',
+            );
           }
 
           return ListView.separated(
@@ -196,7 +202,7 @@ class UserManagementScreen extends ConsumerWidget {
                         child: Text(
                           user.role.label,
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: AppColors.onAccent,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                           ),
@@ -295,7 +301,11 @@ class UserManagementScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Erro: $err')),
+        error: (_, _) => EmptyStateWidget.retry(
+          title: 'Falha ao carregar',
+          message: 'Não foi possível carregar funcionários.',
+          onAction: () => ref.invalidate(allUsersProvider),
+        ),
       ),
     );
   }

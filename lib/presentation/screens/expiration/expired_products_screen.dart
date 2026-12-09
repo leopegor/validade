@@ -34,7 +34,7 @@ class ExpiredProductsScreen extends ConsumerWidget {
               children: [
                 Icon(
                   Icons.info_outline_rounded,
-                  color: AppColors.statusExpired,
+                  color: AppColors.statusExpiredIcon,
                   size: 20,
                 ),
                 SizedBox(width: 10),
@@ -106,10 +106,25 @@ class ExpiredProductsScreen extends ConsumerWidget {
             child: expiredAsync.when(
               data: (records) {
                 if (records.isEmpty) {
+                  if (selectedSectorId != null) {
+                    return EmptyStateWidget(
+                      icon: Icons.search_off_rounded,
+                      title: 'Nenhum lote vencido neste setor',
+                      message: 'Veja todos os setores para ampliar a consulta.',
+                      actionLabel: 'Ver todos os setores',
+                      actionIcon: Icons.filter_alt_off_outlined,
+                      onAction: () =>
+                          ref
+                                  .read(expirationSectorFilterProvider.notifier)
+                                  .state =
+                              null,
+                    );
+                  }
                   return const EmptyStateWidget(
                     icon: Icons.verified_user_rounded,
                     title: 'Nenhum produto vencido',
-                    message: 'Excelente! Não há nenhum lote vencido nas gôndolas com estoque ativo.',
+                    message:
+                        'Os lotes vencidos com estoque ativo aparecem aqui.',
                   );
                 }
 
@@ -253,7 +268,11 @@ class ExpiredProductsScreen extends ConsumerWidget {
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, _) => Center(child: Text('Erro: $err')),
+              error: (_, _) => EmptyStateWidget.retry(
+                title: 'Falha ao carregar',
+                message: 'Não foi possível carregar lotes vencidos.',
+                onAction: () => ref.invalidate(expiredRecordsProvider),
+              ),
             ),
           ),
         ],
