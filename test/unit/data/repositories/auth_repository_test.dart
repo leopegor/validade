@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:projeto_validade/core/network/network_info.dart';
 import 'package:projeto_validade/core/errors/failures.dart';
+import 'package:projeto_validade/core/errors/exceptions.dart';
+import 'package:projeto_validade/data/models/user_model.dart';
 import 'package:projeto_validade/core/security/first_access.dart';
+import 'package:projeto_validade/core/security/branch_login.dart';
 import 'package:projeto_validade/data/datasources/local/app_database.dart';
 import 'package:projeto_validade/data/datasources/local/auth_local_datasource.dart';
 import 'package:projeto_validade/data/datasources/local/migrations/schema_migrations.dart';
@@ -21,6 +24,27 @@ class _OfflineNetworkInfo implements NetworkInfo {
   Stream<bool> get onConnectivityChanged => const Stream<bool>.empty();
 }
 
+class _OnlineNetworkInfo extends _OfflineNetworkInfo {
+  @override
+  Future<bool> get isConnected async => true;
+}
+
+class _RevokedBranchAuth extends SupabaseAuthDataSource {
+  bool signedOut = false;
+
+  @override
+  bool get isAuthenticated => !signedOut;
+
+  @override
+  String? get currentUserId => signedOut ? null : 'first';
+
+  @override
+  Future<String?> getCurrentLoginBranchId() async => null;
+
+  @override
+  Future<void> signOut() async => signedOut = true;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
@@ -29,6 +53,76 @@ void main() {
   test('datasources remotos funcionam sem Supabase inicializado', () {
     expect(SupabaseAuthDataSource().isConfigured, isFalse);
     expect(SupabaseSyncDataSource().isConfigured, isFalse);
+  });
+
+  test('o banco local vinculado rejeita a sessão de outra filial', () async {
+    SharedPreferences.setMockInitialValues({});
+    final db = await databaseFactory.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: SchemaMigrations.currentVersion,
+        onConfigure: SchemaMigrations.onConfigure,
+        onCreate: SchemaMigrations.onCreate,
+        onUpgrade: SchemaMigrations.onUpgrade,
+      ),
+    );
+    AppDatabase.setMockDatabase(db);
+    addTearDown(db.close);
+
+    final dataSource = AuthLocalDataSource(
+      prefs: await SharedPreferences.getInstance(),
+    );
+    final now = DateTime.utc(2026);
+    final first = UserModel(
+      id: 'first',
+      email: 'same@example.com',
+      fullName: 'Primeira conta',
+      role: UserRole.employee,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final second = UserModel(
+      id: 'second',
+      email: first.email,
+      fullName: 'Segunda conta',
+      role: UserRole.employee,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await dataSource.activateBranchSession(
+      user: first,
+      branchId: 'tronca',
+      acceptsLegacyDatabase: false,
+    );
+    await dataSource.clearCurrentUser();
+    await expectLater(
+      dataSource.activateBranchSession(
+        user: second,
+        branchId: 'other-branch',
+        acceptsLegacyDatabase: false,
+      ),
+      throwsA(isA<AuthException>()),
+    );
+    expect(await dataSource.getCurrentUser(), isNull);
+    expect((await dataSource.getAllUsers()).single.id, first.id);
+
+    if (branchLoginEnabled) {
+      await dataSource.activateBranchSession(
+        user: first,
+        branchId: 'tronca',
+        acceptsLegacyDatabase: false,
+      );
+      final remote = _RevokedBranchAuth();
+      final repository = AuthRepositoryImpl(
+        localDataSource: dataSource,
+        outboxWriter: OutboxWriter(networkInfo: _OnlineNetworkInfo()),
+        networkInfo: _OnlineNetworkInfo(),
+        remoteAuth: remote,
+      );
+      expect(await repository.getCurrentUser(), isNull);
+      expect(remote.signedOut, isTrue);
+      expect(await dataSource.getCurrentUser(), isNull);
+    }
   });
 
   test(
@@ -119,5 +213,6 @@ void main() {
       )).single;
       expect(row['password_hash'], startsWith(r'pbkdf2-sha256-v2$'));
     },
+    skip: branchLoginEnabled,
   );
 }

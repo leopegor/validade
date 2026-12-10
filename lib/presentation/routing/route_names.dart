@@ -14,8 +14,13 @@ class RouteNames {
   static const String alertRecords = '/alerts';
   static const String expiredProducts = '/expired';
   static const String profile = '/profile';
+  static const String branchSwitch = '/switch-branch';
 
   // Rotas Administrativas
+  static const String centralDashboard = '/central';
+  static const String centralCompanies = '/central-companies';
+  static const String centralProvisioning = '/central-provisioning';
+  static const String centralConsultation = '/central-consultation';
   static const String adminDashboard = '/admin';
   static const String adminUsers = '/admin/users';
   static const String adminSectors = '/admin/sectors';

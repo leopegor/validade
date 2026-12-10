@@ -37,15 +37,8 @@ class ProductActions {
   final Ref _ref;
   ProductActions(this._ref);
 
-  Future<Product?> findByGtinOrExternal(String gtin) async {
-    final repo = _ref.read(productRepositoryProvider);
-    // 1. Tenta local
-    final local = await repo.getProductByGtin(gtin);
-    if (local != null) return local;
-
-    // 2. Tenta externo
-    return await repo.searchExternalProduct(gtin);
-  }
+  Future<Product?> findByGtinOrExternal(String gtin) =>
+      _ref.read(productRepositoryProvider).searchExternalProduct(gtin);
 
   Future<Product> saveProduct(Product product) async {
     final repo = _ref.read(productRepositoryProvider);

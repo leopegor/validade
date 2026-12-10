@@ -7,15 +7,28 @@ import '../../widgets/app_bottom_navigation_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/errors/failures.dart';
+import '../../../core/security/branch_login.dart';
 import '../../../domain/entities/user.dart';
 import '../../../domain/entities/user_role.dart';
 import '../../providers/app_providers.dart';
+import 'branch_operator_screen.dart';
 import '../../widgets/confirmation_dialog.dart';
 
 final allUsersProvider = FutureProvider.autoDispose<List<User>>((ref) async {
   final repo = ref.watch(authRepositoryProvider);
   return await repo.getAllUsers();
 });
+
+class UserManagementEntryScreen extends ConsumerWidget {
+  const UserManagementEntryScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!branchLoginEnabled) return const UserManagementScreen();
+    return const BranchOperatorScreen();
+  }
+}
 
 class UserManagementScreen extends ConsumerWidget {
   const UserManagementScreen({super.key});
@@ -97,22 +110,35 @@ class UserManagementScreen extends ConsumerWidget {
                     Navigator.pop(ctx);
                     final repo = ref.read(authRepositoryProvider);
 
-                    if (isEditing) {
-                      await repo.updateUser(
-                        user.copyWith(
+                    try {
+                      if (isEditing) {
+                        await repo.updateUser(
+                          user.copyWith(
+                            fullName: nameCtrl.text.trim(),
+                            role: selectedRole,
+                          ),
+                        );
+                      } else {
+                        await repo.createUser(
+                          email: emailCtrl.text.trim(),
                           fullName: nameCtrl.text.trim(),
-                          role: selectedRole,
+                          password: passCtrl.text,
+                          role: selectedRole.code,
+                        );
+                      }
+                      ref.invalidate(allUsersProvider);
+                    } catch (error) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            error is Failure
+                                ? error.message
+                                : 'Não foi possível salvar o usuário.',
+                          ),
                         ),
                       );
-                    } else {
-                      await repo.createUser(
-                        email: emailCtrl.text.trim(),
-                        fullName: nameCtrl.text.trim(),
-                        password: passCtrl.text,
-                        role: selectedRole.code,
-                      );
                     }
-                    ref.invalidate(allUsersProvider);
                   },
                   child: Text(isEditing ? 'Salvar' : 'Criar Conta'),
                 ),
@@ -131,18 +157,22 @@ class UserManagementScreen extends ConsumerWidget {
     return Scaffold(
       bottomNavigationBar: const AppBottomNavigationBar(),
       appBar: AppBar(title: const Text('Gerenciar Funcionários')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showUserFormDialog(context, ref),
-        icon: const Icon(Icons.person_add_rounded),
-        label: const Text('Novo Usuário'),
-      ),
+      floatingActionButton: branchLoginEnabled
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _showUserFormDialog(context, ref),
+              icon: const Icon(Icons.person_add_rounded),
+              label: const Text('Novo Usuário'),
+            ),
       body: usersAsync.when(
         data: (users) {
           if (users.isEmpty) {
             return const EmptyStateWidget(
               icon: Icons.people_outline_rounded,
               title: 'Nenhum funcionário cadastrado',
-              message: 'Use Novo funcionário para cadastrar alguém da equipe.',
+              message: branchLoginEnabled
+                  ? 'O cadastro de novos usuários é feito pela administração central.'
+                  : 'Use Novo Usuário para cadastrar alguém da equipe.',
             );
           }
 

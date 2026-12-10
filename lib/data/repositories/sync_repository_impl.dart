@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/security/branch_login.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/network/network_info.dart';
 import '../../domain/entities/sync_status.dart';
@@ -36,7 +37,23 @@ class SyncRepositoryImpl implements SyncRepository {
       StreamController<SyncStatus>.broadcast();
   StreamSubscription<bool>? _connectivitySubscription;
   Timer? _periodicTimer;
-  bool _isSyncing = false;
+  Completer<void>? _syncCompletion;
+  bool _branchSwitchInProgress = false;
+
+  Future<T> withSyncPaused<T>(Future<T> Function() action) async {
+    if (_branchSwitchInProgress) {
+      throw StateError('Já existe uma troca de filial em andamento.');
+    }
+    _branchSwitchInProgress = true;
+    try {
+      await waitForIdle().timeout(branchRequestTimeout);
+      return await action();
+    } finally {
+      _branchSwitchInProgress = false;
+    }
+  }
+
+  Future<void> waitForIdle() => _syncCompletion?.future ?? Future<void>.value();
   SyncStatus _currentStatus = SyncStatus.synced;
   String? _lastError;
   Future<void> Function()? _onRemoteChangesApplied;
@@ -145,8 +162,8 @@ class SyncRepositoryImpl implements SyncRepository {
 
   @override
   Future<void> syncNow({bool retryFailed = false}) async {
-    if (_isSyncing) return;
-    _isSyncing = true;
+    if (_syncCompletion != null || _branchSwitchInProgress) return;
+    final completion = _syncCompletion = Completer<void>();
     try {
       if (!await _networkInfo.isConnected) {
         _updateStatus(SyncStatus.offline);
@@ -176,7 +193,8 @@ class SyncRepositoryImpl implements SyncRepository {
     } catch (e) {
       _updateStatus(SyncStatus.error, error: e.toString());
     } finally {
-      _isSyncing = false;
+      _syncCompletion = null;
+      completion.complete();
     }
   }
 
@@ -213,10 +231,14 @@ class SyncRepositoryImpl implements SyncRepository {
     }
   }
 
+  String _syncCursorKey(SharedPreferences prefs) => branchLoginEnabled
+      ? '${AppConstants.prefLastSyncTime}_v2_${prefs.getString(boundBranchPreferenceKey)}'
+      : AppConstants.prefLastSyncTime;
+
   Future<void> _pullRemoteChanges() async {
     final prefs = _prefs ?? await SharedPreferences.getInstance();
     final lastSync = DateTime.tryParse(
-      prefs.getString(AppConstants.prefLastSyncTime) ?? '',
+      prefs.getString(_syncCursorKey(prefs)) ?? '',
     );
 
     final users = await _supabaseDataSource.fetchUsersSince(lastSync);
@@ -383,7 +405,7 @@ class SyncRepositoryImpl implements SyncRepository {
     }
     if (serverCursor != null) {
       await prefs.setString(
-        AppConstants.prefLastSyncTime,
+        _syncCursorKey(prefs),
         serverCursor.toIso8601String(),
       );
     }
@@ -422,7 +444,7 @@ class SyncRepositoryImpl implements SyncRepository {
   @override
   Future<void> resetCursor() async {
     final prefs = _prefs ?? await SharedPreferences.getInstance();
-    await prefs.remove(AppConstants.prefLastSyncTime);
+    await prefs.remove(_syncCursorKey(prefs));
   }
 
   @override

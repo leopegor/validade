@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/errors/exceptions.dart';
 import '../../../core/security/password_hasher.dart';
+import '../../../core/security/branch_login.dart';
 import '../../models/user_model.dart';
 import 'app_database.dart';
 
@@ -34,6 +35,97 @@ class AuthLocalDataSource {
     final db = executor ?? await _db;
     final result = await db.rawQuery('SELECT COUNT(*) AS count FROM users');
     return (result.first['count'] as num?)?.toInt() ?? 0;
+  }
+
+  static const _branchLoginHintKey = 'auth_branch_login_hint';
+
+  Future<BranchLoginHint?> readBranchLoginHint() async {
+    final value = (await prefs).getString(_branchLoginHintKey);
+    if (value == null) return null;
+    try {
+      final data = jsonDecode(value);
+      if (data is! Map<String, dynamic>) return null;
+      final company = data['company'];
+      final branch = data['branch'];
+      final email = data['email'];
+      if (company is! String ||
+          branch is! String ||
+          email is! String ||
+          email.trim().isEmpty ||
+          validateBranchLoginCode(company) != null ||
+          validateBranchLoginCode(branch) != null) {
+        return null;
+      }
+      return (company: company, branch: branch, email: email);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<void> rememberBranchLogin(BranchLoginHint hint) async {
+    await (await prefs).setString(
+      _branchLoginHintKey,
+      jsonEncode({
+        'company': normalizeBranchLoginCode(hint.company),
+        'branch': normalizeBranchLoginCode(hint.branch),
+        'email': hint.email.trim(),
+      }),
+    );
+  }
+
+  Future<String?> getBoundBranchId() async =>
+      (await prefs).getString(boundBranchPreferenceKey);
+
+  Future<bool> hasBoundBranch() async => await getBoundBranchId() != null;
+
+  Future<void> clearBranchBinding() async {
+    if (!await (await prefs).remove(boundBranchPreferenceKey)) {
+      throw AuthException('Não foi possível trocar a filial neste aparelho.');
+    }
+  }
+
+  Future<UserModel> activateBranchSession({
+    required UserModel user,
+    required String branchId,
+    required bool acceptsLegacyDatabase,
+    bool useSeparateDatabase = false,
+  }) async {
+    final preferences = await prefs;
+    if (useSeparateDatabase) {
+      await clearBranchBinding();
+      await _dbManager.useBranchDatabase(
+        branchId,
+        useLegacy: acceptsLegacyDatabase,
+      );
+    }
+    final boundBranch = preferences.getString(boundBranchPreferenceKey);
+    if (boundBranch != null && boundBranch != branchId) {
+      throw AuthException('Este banco local está vinculado a outra filial.');
+    }
+
+    final db = await _db;
+    if (boundBranch == null && !acceptsLegacyDatabase && !useSeparateDatabase) {
+      for (final table in [
+        'users',
+        'products',
+        'expiration_records',
+        'sync_queue',
+      ]) {
+        final rows = await db.query(table, columns: ['id'], limit: 1);
+        if (rows.isNotEmpty) {
+          throw AuthException('Use uma instalação sem dados para esta filial.');
+        }
+      }
+    }
+
+    await db.transaction((tx) async {
+      await saveSyncedUser(user, executor: tx);
+      await _createSession(tx, user.id);
+    });
+    if (!await preferences.setString(boundBranchPreferenceKey, branchId)) {
+      throw AuthException('Não foi possível vincular a filial neste aparelho.');
+    }
+    return user;
   }
 
   Future<UserModel?> getCurrentUser() async {
@@ -90,11 +182,10 @@ class AuthLocalDataSource {
   }
 
   Future<void> clearCurrentUser() async {
-    final db = await _db;
     final preferences = await prefs;
     final userId = preferences.getString(AppConstants.prefCurrentUserId);
     if (userId != null) {
-      await db.update(
+      await (await _db).update(
         'users',
         {'session_token_hash': null, 'session_expires_at': null},
         where: 'id = ?',

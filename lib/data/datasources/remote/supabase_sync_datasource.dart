@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/security/branch_login.dart';
 import '../../models/alert_config_model.dart';
 import '../../models/expiration_record_model.dart';
 import '../../models/notification_settings_model.dart';
@@ -24,6 +26,7 @@ class SupabaseSyncDataSource {
   Future<String?> getActiveCompanyId() async {
     final userId = _client?.auth.currentUser?.id;
     if (userId == null) return null;
+    if (branchLoginEnabled) return (await _getActiveBranch()).companyId;
 
     try {
       final profile = await _client!
@@ -46,6 +49,26 @@ class SupabaseSyncDataSource {
     }
   }
 
+  Future<({String companyId, String branchId})> _getActiveBranch() async {
+    final userId = _client?.auth.currentUser?.id;
+    if (userId == null) throw StateError('A sincronização exige uma sessão.');
+    final profile = await _client!.rpc<Map<String, dynamic>?>(
+      'current_login_branch',
+    );
+    final companyId = profile?['company_id'] as String?;
+    final branchId = profile?['branch_id'] as String?;
+    final preferences = await SharedPreferences.getInstance();
+    if (companyId == null ||
+        branchId == null ||
+        preferences.getString(boundBranchPreferenceKey) != branchId ||
+        _client.auth.currentUser?.id != userId) {
+      throw StateError(
+        'A sessão precisa corresponder à filial do banco local.',
+      );
+    }
+    return (companyId: companyId, branchId: branchId);
+  }
+
   Future<void> pushQueueItem(
     SyncQueueItemModel item, {
     String? companyId,
@@ -54,26 +77,36 @@ class SupabaseSyncDataSource {
 
     final table = item.entityName;
     final raw = jsonDecode(item.payloadJson) as Map<String, dynamic>;
+    final scope = branchLoginEnabled ? await _getActiveBranch() : null;
     final payload = sanitizePayloadForPostgres(
       table,
       raw,
-      companyId: companyId,
+      companyId: scope?.companyId ?? companyId,
+      branchId: scope?.branchId,
     );
 
     if (table == 'app_configurations') {
-      await _client!.from(table).upsert(payload, onConflict: 'key');
+      await _client!
+          .from(table)
+          .upsert(payload, onConflict: scope == null ? 'key' : 'branch_id,key');
       return;
     }
 
     if (item.operation == 'DELETE') {
-      await _client!.from(table).delete().eq('id', item.entityId);
+      var deletion = _client!.from(table).delete().eq('id', item.entityId);
+      if (scope != null) deletion = deletion.eq('branch_id', scope.branchId);
+      await deletion;
       return;
     }
 
     final localUpdatedAt = DateTime.tryParse(
       payload['updated_at'] as String? ?? '',
     );
-    final remoteUpdatedAt = await _fetchRemoteUpdatedAt(table, item.entityId);
+    final remoteUpdatedAt = await _fetchRemoteUpdatedAt(
+      table,
+      item.entityId,
+      scope?.branchId,
+    );
     if (localUpdatedAt != null &&
         remoteUpdatedAt != null &&
         !localUpdatedAt.isAfter(remoteUpdatedAt)) {
@@ -83,12 +116,14 @@ class SupabaseSyncDataSource {
     await _client!.from(table).upsert(payload, onConflict: 'id');
   }
 
-  Future<DateTime?> _fetchRemoteUpdatedAt(String table, String id) async {
-    final rows = await _client!
-        .from(table)
-        .select('updated_at')
-        .eq('id', id)
-        .limit(1);
+  Future<DateTime?> _fetchRemoteUpdatedAt(
+    String table,
+    String id,
+    String? branchId,
+  ) async {
+    var query = _client!.from(table).select('updated_at').eq('id', id);
+    if (branchId != null) query = query.eq('branch_id', branchId);
+    final rows = await query.limit(1);
     if (rows.isEmpty) return null;
     return DateTime.tryParse(rows.first['updated_at'] as String? ?? '');
   }
@@ -98,8 +133,10 @@ class SupabaseSyncDataSource {
     DateTime? since, {
     String column = 'updated_at',
     int offset = 0,
+    String? branchId,
   }) async {
     var query = _client!.from(table).select();
+    if (branchId != null) query = query.eq('branch_id', branchId);
     if (since != null) {
       query = query.gt(column, since.toUtc().toIso8601String());
     }
@@ -115,10 +152,16 @@ class SupabaseSyncDataSource {
     String table,
     DateTime? since,
   ) async {
+    final scope = branchLoginEnabled ? await _getActiveBranch() : null;
     final rows = <Map<String, dynamic>>[];
     var offset = 0;
     while (true) {
-      final page = await _fetchPage(table, since, offset: offset);
+      final page = await _fetchPage(
+        table,
+        since,
+        offset: offset,
+        branchId: scope?.branchId,
+      );
       rows.addAll(page);
       if (page.length < _pageSize) break;
       offset += _pageSize;
@@ -128,8 +171,28 @@ class SupabaseSyncDataSource {
 
   Future<List<UserModel>> fetchUsersSince(DateTime? since) async {
     if (!isConfigured) return [];
-    final rows = await _fetchAll('users', since);
-    return rows.map((m) => UserModel.fromMap(m)).toList();
+    if (!branchLoginEnabled) {
+      final rows = await _fetchAll('users', since);
+      return rows.map(UserModel.fromMap).toList();
+    }
+    await _getActiveBranch();
+    final profiles = <UserModel>[];
+    for (var offset = 0; ; offset += _pageSize) {
+      var query = _client!.rpc<List<dynamic>>('current_branch_profiles');
+      if (since != null) {
+        query = query.gt('updated_at', since.toUtc().toIso8601String());
+      }
+      final rows = await query
+          .order('updated_at')
+          .order('id')
+          .range(offset, offset + _pageSize - 1);
+      profiles.addAll(
+        rows.map(
+          (row) => UserModel.fromMap(Map<String, dynamic>.from(row as Map)),
+        ),
+      );
+      if (rows.length < _pageSize) return profiles;
+    }
   }
 
   Future<List<SectorModel>> fetchSectorsSince(DateTime? since) async {
@@ -178,6 +241,7 @@ Map<String, dynamic> sanitizePayloadForPostgres(
   String table,
   Map<String, dynamic> raw, {
   String? companyId,
+  String? branchId,
 }) {
   final clean = Map<String, dynamic>.from(raw);
   clean.removeWhere((key, _) {
@@ -205,8 +269,17 @@ Map<String, dynamic> sanitizePayloadForPostgres(
       clean[key] = clean[key] == 1 || clean[key] == true;
     }
   }
+  if (branchId != null) {
+    final existingBranchId = clean['branch_id'];
+    if (existingBranchId != null && existingBranchId != branchId) {
+      throw StateError('O item está vinculado a outra filial.');
+    }
+    clean['branch_id'] = branchId;
+  }
   if (companyId != null &&
-      (table == 'products' || table == 'expiration_records')) {
+      (branchId != null ||
+          table == 'products' ||
+          table == 'expiration_records')) {
     final existingCompanyId = clean['company_id'];
     if (existingCompanyId != null && existingCompanyId != companyId) {
       throw StateError('O item está vinculado a outra empresa.');

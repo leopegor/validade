@@ -66,15 +66,24 @@ class ProductRepositoryImpl implements ProductRepository {
     final local = await _localDataSource.getProductByGtin(clean);
     if (local != null) return local;
 
-    if (!BarcodeValidator.isValidGtin(clean)) return null;
-    final nationalProduct = await _oscbrGtinApi.fetchProductByGtin(clean);
-    if (nationalProduct != null) {
-      return nationalProduct.copyWith(id: const Uuid().v4());
+    if (!BarcodeValidator.isValidGtin(clean) ||
+        BarcodeValidator.isRestrictedCirculation(clean)) {
+      return null;
     }
-
+    // Start fallback requests together so a provider timeout does not add to
+    // every subsequent request. Prefer exact Brazilian catalog descriptions.
+    const lookupBudget = Duration(seconds: 5);
+    final national = _oscbrGtinApi
+        .fetchProductByGtin(clean)
+        .timeout(const Duration(seconds: 3), onTimeout: () => null);
+    final retail = _retailCatalog
+        .fetchProductByGtin(clean)
+        .timeout(lookupBudget, onTimeout: () => null);
+    final openFoodFacts = _openFoodFactsApi
+        .fetchProductByGtin(clean)
+        .timeout(lookupBudget, onTimeout: () => null);
     final externalProduct =
-        await _retailCatalog.fetchProductByGtin(clean) ??
-        await _openFoodFactsApi.fetchProductByGtin(clean);
+        await national ?? await retail ?? await openFoodFacts;
     if (externalProduct == null) return null;
     return externalProduct.copyWith(id: const Uuid().v4());
   }

@@ -64,12 +64,12 @@ class ProductLocalDataSource {
 
   Future<ProductModel?> getProductByGtin(String gtin) async {
     final db = await _db;
-    final clean = BarcodeValidator.normalize(gtin);
-    final results = await db.query(
-      'products',
-      where: 'gtin = ?',
-      whereArgs: [clean],
-      limit: 1,
+    final codes = BarcodeValidator.equivalentCodes(gtin);
+    final placeholders = List.filled(codes.length, '?').join(', ');
+    final results = await db.rawQuery(
+      'SELECT * FROM products WHERE gtin IN ($placeholders) '
+      'ORDER BY CASE WHEN gtin = ? THEN 0 ELSE 1 END, gtin LIMIT 1',
+      [...codes, codes.first],
     );
     if (results.isEmpty) return null;
     return ProductModel.fromMap(results.first);

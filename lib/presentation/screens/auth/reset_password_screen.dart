@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/security/branch_login.dart';
 import '../../../core/utils/email_validation.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/app_providers.dart';
 import '../../routing/route_names.dart';
 
 class ResetPasswordScreen extends ConsumerStatefulWidget {
@@ -19,14 +21,23 @@ class ResetPasswordScreen extends ConsumerStatefulWidget {
 
 class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _companyController = TextEditingController();
+  final _branchController = TextEditingController();
   final _emailController = TextEditingController();
+  final _tokenController = TextEditingController();
+  final _newPasswordController = TextEditingController();
+  bool _codeRequested = false;
   bool _isLoading = false;
   bool _isSuccess = false;
   String? _errorMessage;
 
   @override
   void dispose() {
+    _companyController.dispose();
+    _branchController.dispose();
     _emailController.dispose();
+    _tokenController.dispose();
+    _newPasswordController.dispose();
     super.dispose();
   }
 
@@ -39,15 +50,39 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
     });
 
     try {
-      await ref
-          .read(authStateProvider.notifier)
-          .resetPassword(_emailController.text);
-      if (mounted) setState(() => _isSuccess = true);
+      if (_codeRequested) {
+        await ref
+            .read(supabaseAuthDataSourceProvider)
+            .completeBranchPasswordReset(
+              company: normalizeBranchLoginCode(_companyController.text),
+              branch: normalizeBranchLoginCode(_branchController.text),
+              email: _emailController.text.trim().toLowerCase(),
+              token: _tokenController.text.trim(),
+              password: _newPasswordController.text,
+            );
+        if (mounted) setState(() => _isSuccess = true);
+      } else {
+        await ref
+            .read(authStateProvider.notifier)
+            .resetPassword(
+              _emailController.text,
+              company: _companyController.text,
+              branch: _branchController.text,
+            );
+        if (mounted) {
+          setState(() {
+            _codeRequested = branchLoginEnabled;
+            _isSuccess = !branchLoginEnabled;
+          });
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _errorMessage = e is Failure
             ? e.message
+            : _codeRequested
+            ? 'Confira o código e a nova senha e tente novamente.'
             : 'Não foi possível concluir. Tente novamente.';
       });
     } finally {
@@ -88,7 +123,9 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                       ),
                       const SizedBox(height: 24),
                       const Text(
-                        'Solicitação Registrada',
+                        branchLoginEnabled
+                            ? 'Senha redefinida'
+                            : 'Solicitação Registrada',
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
@@ -96,7 +133,9 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Se o e-mail ${_emailController.text} for correspondente a um usuário ativo, as instruções de redefinição serão processadas.',
+                        branchLoginEnabled
+                            ? 'Entre com a nova senha na filial informada.'
+                            : 'Se o e-mail ${_emailController.text} for correspondente a um usuário ativo, as instruções de redefinição serão processadas.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: AppColors.textSecondary,
@@ -139,9 +178,33 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                         ),
                         const SizedBox(height: 16),
                       ],
+                      if (branchLoginEnabled) ...[
+                        TextFormField(
+                          controller: _companyController,
+                          readOnly: _isLoading || _codeRequested,
+                          autocorrect: false,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'Empresa',
+                          ),
+                          validator: validateBranchLoginCode,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _branchController,
+                          readOnly: _isLoading || _codeRequested,
+                          autocorrect: false,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'Filial',
+                          ),
+                          validator: validateBranchLoginCode,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       TextFormField(
                         controller: _emailController,
-                        readOnly: _isLoading,
+                        readOnly: _isLoading || _codeRequested,
                         keyboardType: TextInputType.emailAddress,
                         autocorrect: false,
                         enableSuggestions: false,
@@ -160,6 +223,38 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                         },
                       ),
                       const SizedBox(height: 24),
+                      if (_codeRequested) ...[
+                        const Text(
+                          'Se a conta estiver ativa, você receberá um código por e-mail.',
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _tokenController,
+                          readOnly: _isLoading,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Código recebido',
+                          ),
+                          validator: (value) =>
+                              RegExp(r'^\d{6,10}$')
+                                  .hasMatch(value?.trim() ?? '')
+                              ? null
+                              : 'Informe o código enviado por e-mail',
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _newPasswordController,
+                          readOnly: _isLoading,
+                          obscureText: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Nova senha',
+                          ),
+                          validator: (value) => (value?.length ?? 0) >= 8
+                              ? null
+                              : 'Use pelo menos 8 caracteres',
+                        ),
+                        const SizedBox(height: 24),
+                      ],
                       ElevatedButton(
                         onPressed: _isLoading ? null : _handleReset,
                         child: _isLoading
@@ -171,7 +266,11 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                                   strokeWidth: 2,
                                 ),
                               )
-                            : const Text('Enviar Instruções'),
+                            : Text(
+                                _codeRequested
+                                    ? 'Redefinir senha'
+                                    : 'Enviar instruções',
+                              ),
                       ),
                     ],
                   ),

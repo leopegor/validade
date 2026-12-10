@@ -111,4 +111,18 @@ void main() {
 
     expect(product, isNull);
   });
+
+  test('não repete na V3 um GTIN já ausente na V4', () async {
+    final requests = <String>[];
+    final api = OscbrGtinApi(
+      MockClient((request) async {
+        requests.add(request.url.path);
+        return Response('{"mensagem":"Produto nao encontrado"}', 404);
+      }),
+      'TOKEN_TESTE',
+    );
+
+    expect(await api.fetchProductByGtin('7896116900029'), isNull);
+    expect(requests, ['/api/v4/gtin/7896116900029']);
+  });
 }

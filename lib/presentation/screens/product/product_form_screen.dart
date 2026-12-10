@@ -21,12 +21,14 @@ import '../../widgets/confirmation_dialog.dart';
 class ProductFormScreen extends ConsumerStatefulWidget {
   final Product? initialProduct;
   final String? initialGtin;
+  final bool skipInitialGtinLookup;
   final bool continueToExpiration;
 
   const ProductFormScreen({
     super.key,
     this.initialProduct,
     this.initialGtin,
+    this.skipInitialGtinLookup = false,
     this.continueToExpiration = false,
   });
 
@@ -47,6 +49,10 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
   String? _lastLookupGtin;
   int _lookupVersion = 0;
   String? _autoName;
+  String? _autoBrand;
+  String? _autoDescription;
+  String? _autoCategory;
+  ({String units, ProductUnit unit})? _autoQuantity;
   String? _observedGtin;
   ProductUnit _selectedUnit = ProductUnit.un;
   String? _selectedCategory;
@@ -70,11 +76,19 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     _selectedSectorId = p?.primarySectorId;
     _applyStoredNetContent(p?.netContent);
     _observedGtin = BarcodeValidator.normalize(_gtinController.text);
-    if (p?.isCatalogSuggestion == true) _autoName = p?.name;
+    if (p?.isCatalogSuggestion == true) {
+      _autoName = _nameController.text;
+      _autoBrand = _brandController.text;
+      _autoDescription = _descriptionController.text;
+      _autoCategory = _selectedCategory;
+      _autoQuantity = (units: _unitsController.text, unit: _selectedUnit);
+    }
     _gtinController.addListener(_onGtinChanged);
 
     final initialGtin = BarcodeValidator.normalize(_gtinController.text);
-    if (initialGtin.isNotEmpty && p?.name.trim().isEmpty != false) {
+    if (!widget.skipInitialGtinLookup &&
+        initialGtin.isNotEmpty &&
+        p?.name.trim().isEmpty != false) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _lookupGtin(initialGtin);
       });
@@ -99,11 +113,31 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
     _observedGtin = gtin;
     _lookupVersion++;
     _lastLookupGtin = null;
-    if (_autoName != null && _nameController.text == _autoName) {
-      _nameController.clear();
+    if (_autoName == _nameController.text) _nameController.clear();
+    if (_autoBrand == _brandController.text) _brandController.clear();
+    if (_autoDescription == _descriptionController.text) {
+      _descriptionController.clear();
+    }
+    final clearCategory =
+        _autoCategory != null && _autoCategory == _selectedCategory;
+    final clearQuantity =
+        _autoQuantity == (units: _unitsController.text, unit: _selectedUnit);
+    if (clearQuantity) _unitsController.clear();
+    if (clearCategory || clearQuantity || _isFetchingGtin) {
+      setState(() {
+        if (clearCategory) _selectedCategory = null;
+        if (clearQuantity) {
+          _selectedUnit = ProductUnit.un;
+          _preservedNetContent = null;
+        }
+        _isFetchingGtin = false;
+      });
     }
     _autoName = null;
-    if (_isFetchingGtin) setState(() => _isFetchingGtin = false);
+    _autoBrand = null;
+    _autoDescription = null;
+    _autoCategory = null;
+    _autoQuantity = null;
     _gtinLookupDebounce?.cancel();
     if (!BarcodeValidator.isValidGtin(gtin) || gtin == _lastLookupGtin) {
       return;
@@ -149,16 +183,19 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
       if (_brandController.text.trim().isEmpty &&
           product.brand?.trim().isNotEmpty == true) {
         _brandController.text = product.brand!.trim();
+        _autoBrand = _brandController.text;
         filled = true;
       }
       if (_selectedCategory == null &&
           product.category?.trim().isNotEmpty == true) {
         _selectedCategory = product.category!.trim();
+        _autoCategory = _selectedCategory;
         filled = true;
       }
       if (_unitsController.text.trim().isEmpty &&
           product.netContent?.trim().isNotEmpty == true) {
         _applyStoredNetContent(product.netContent);
+        _autoQuantity = (units: _unitsController.text, unit: _selectedUnit);
         filled = true;
       }
 
@@ -194,13 +231,13 @@ class _ProductFormScreenState extends ConsumerState<ProductFormScreen> {
 
   void _applyStoredNetContent(String? raw) {
     final parsed = NetContentParser.parseStored(raw, _selectedUnit);
-    if (parsed?.units == null) {
+    if (parsed?.unit case final unit?) _selectedUnit = unit;
+    if (parsed?.units case final units?) {
+      _unitsController.text = NetContentParser.formatNumber(units);
+      _preservedNetContent = null;
+    } else {
       _preservedNetContent = raw?.trim().isNotEmpty == true ? raw : null;
-      return;
     }
-
-    if (parsed!.unit != null) _selectedUnit = parsed.unit!;
-    _unitsController.text = NetContentParser.formatNumber(parsed.units!);
   }
 
   String? _buildNetContent() {

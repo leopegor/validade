@@ -13,10 +13,11 @@ class BrazilianRetailCatalog {
 
   Future<ProductModel?> fetchProductByGtin(String gtin) async {
     if (!BarcodeValidator.isValidGtin(gtin)) return null;
-    // Um zero de preenchimento em GTIN-14 representa o mesmo EAN-13.
-    final ean = gtin.length == 14 && gtin.startsWith('0')
-        ? gtin.substring(1)
-        : gtin;
+    final aliases = BarcodeValidator.equivalentCodes(gtin);
+    final ean = aliases.firstWhere(
+      (code) => code.length == 13 && !code.startsWith('0'),
+      orElse: () => aliases.first,
+    );
     final uri = Uri.https(
       'www.supermercadospaguemenos.com.br',
       '/api/catalog_system/pub/products/search',
@@ -33,7 +34,7 @@ class BrazilianRetailCatalog {
         final items = product['items'];
         if (items is! List) continue;
         for (final item in items.whereType<Map>()) {
-          if (item['ean']?.toString() != ean) continue;
+          if (!aliases.contains(item['ean']?.toString())) continue;
           final name =
               [item['nameComplete'], product['productName'], item['name']]
                   .whereType<String>()

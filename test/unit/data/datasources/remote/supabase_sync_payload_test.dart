@@ -56,4 +56,27 @@ void main() {
       throwsStateError,
     );
   });
+
+  test('inclui filial e empresa e rejeita uma filial divergente', () {
+    final scoped = sanitizePayloadForPostgres(
+      'users',
+      {'id': 'user', 'password_hash': 'local-only'},
+      companyId: 'company',
+      branchId: 'branch',
+    );
+    expect(scoped, {
+      'id': 'user',
+      'company_id': 'company',
+      'branch_id': 'branch',
+    });
+    expect(
+      () => sanitizePayloadForPostgres(
+        'products',
+        {'branch_id': 'other-branch'},
+        companyId: 'company',
+        branchId: 'branch',
+      ),
+      throwsStateError,
+    );
+  });
 }

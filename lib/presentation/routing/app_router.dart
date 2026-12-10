@@ -5,10 +5,14 @@ import '../widgets/empty_state_widget.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/security/branch_login.dart';
 import '../../domain/entities/product.dart';
 import '../providers/auth_provider.dart';
 import '../screens/admin/admin_dashboard_screen.dart';
+import '../screens/admin/central_consultation_screen.dart';
+import '../screens/admin/central_provisioning_screen.dart';
 import '../screens/auth/first_access_screen.dart';
+import '../screens/auth/branch_switch_screen.dart';
 import '../screens/admin/alert_rules_screen.dart';
 import '../screens/admin/sector_management_screen.dart';
 import '../screens/admin/sync_management_screen.dart';
@@ -49,10 +53,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return location == RouteNames.startup ? null : RouteNames.startup;
       }
 
+      final isCentralScreen =
+          location == RouteNames.centralCompanies ||
+          location == RouteNames.centralProvisioning ||
+          location == RouteNames.centralConsultation;
+      if (user?.isMaster == true) {
+        return isCentralScreen || location == RouteNames.centralDashboard
+            ? null
+            : RouteNames.centralDashboard;
+      }
+
       if (!isLoggedIn && firstAccessRequired.value == true) {
         final canAccessFirstAccess =
             location == RouteNames.login || location == RouteNames.firstAccess;
         if (!canAccessFirstAccess) return RouteNames.login;
+      }
+      if (branchLoginEnabled && location == RouteNames.firstAccess) {
+        return isLoggedIn ? RouteNames.dashboard : RouteNames.login;
+      }
+      if (!passwordRecoveryAvailable && location == RouteNames.resetPassword) {
+        return isLoggedIn ? RouteNames.dashboard : RouteNames.login;
       }
       if (location == RouteNames.startup) {
         return isLoggedIn ? RouteNames.dashboard : RouteNames.login;
@@ -122,6 +142,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           Product? initialProduct;
           String? initialGtin;
+          var skipInitialGtinLookup = false;
           bool continueToExpiration = false;
 
           final extra = state.extra;
@@ -130,6 +151,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           } else if (extra is Map<String, dynamic>) {
             initialProduct = extra['initialProduct'] as Product?;
             initialGtin = extra['initialGtin'] as String?;
+            skipInitialGtinLookup = extra['skipInitialGtinLookup'] == true;
             continueToExpiration =
                 extra['continueToExpiration'] as bool? ?? false;
           }
@@ -137,6 +159,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return ProductFormScreen(
             initialProduct: initialProduct,
             initialGtin: initialGtin,
+            skipInitialGtinLookup: skipInitialGtinLookup,
             continueToExpiration: continueToExpiration,
           );
         },
@@ -159,6 +182,36 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const ProfileScreen(),
       ),
 
+      GoRoute(
+        path: RouteNames.centralConsultation,
+        builder: (context, state) => const CentralConsultationScreen(),
+      ),
+
+      if (branchLoginEnabled)
+        GoRoute(
+          path: RouteNames.branchSwitch,
+          builder: (context, state) => const BranchSwitchScreen(),
+        ),
+
+      GoRoute(
+        path: RouteNames.centralDashboard,
+        redirect: (_, _) =>
+            ref.read(authStateProvider).asData?.value?.isMaster == true
+            ? null
+            : RouteNames.dashboard,
+        builder: (context, state) => const CentralDashboardScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.centralCompanies,
+        builder: (context, state) => const CentralCompaniesScreen(),
+      ),
+      GoRoute(
+        path: RouteNames.centralProvisioning,
+        builder: (context, state) => CentralProvisioningScreen(
+          showUsers: state.uri.queryParameters['tab'] == 'users',
+        ),
+      ),
+
       // Rotas Administrativas
       GoRoute(
         path: RouteNames.adminDashboard,
@@ -166,7 +219,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: RouteNames.adminUsers,
-        builder: (context, state) => const UserManagementScreen(),
+        builder: (context, state) => const UserManagementEntryScreen(),
       ),
       GoRoute(
         path: RouteNames.adminSectors,

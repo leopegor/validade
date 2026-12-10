@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../../core/constants/app_constants.dart';
 import '../../../core/constants/units.dart';
 import '../../../core/utils/barcode_validator.dart';
+import '../../../core/utils/net_content_parser.dart';
 import '../../models/product_model.dart';
 
 class OpenFoodFactsApi {
@@ -15,20 +16,20 @@ class OpenFoodFactsApi {
   /// Busca produto pelo código de barras no Open Food Facts
   Future<ProductModel?> fetchProductByGtin(String gtin) async {
     final cleanGtin = BarcodeValidator.normalize(gtin);
-    if (cleanGtin.isEmpty) return null;
+    if (!BarcodeValidator.isValidGtin(cleanGtin)) return null;
 
-    final url = Uri.parse(
-      '${AppConstants.openFoodFactsEndpoint}$cleanGtin.json',
-    );
+    final url =
+        Uri.parse('${AppConstants.openFoodFactsEndpoint}$cleanGtin.json')
+            .replace(
+              queryParameters: {
+                'product_type': 'all',
+                'fields': 'code,product_name_pt,product_name,generic_name_pt,generic_name,brands,categories,quantity',
+              },
+            );
 
     try {
       final response = await _client
-          .get(
-            url,
-            headers: {
-              'User-Agent': 'ValidadeSupermercado - Android - Version 1.0',
-            },
-          )
+          .get(url, headers: {'User-Agent': 'ValidadeSupermercado/1.0'})
           .timeout(AppConstants.apiTimeout);
 
       if (response.statusCode != 200) {
@@ -44,6 +45,12 @@ class OpenFoodFactsApi {
 
       final productData = data['product'] as Map<String, dynamic>;
 
+      final responseCode = (productData['code'] ?? data['code'])?.toString();
+      if (responseCode != null &&
+          !BarcodeValidator.equivalentCodes(cleanGtin).contains(responseCode)) {
+        return null;
+      }
+
       // Extrai campos principais
       final productName =
           ['product_name_pt', 'product_name', 'generic_name_pt', 'generic_name']
@@ -54,24 +61,19 @@ class OpenFoodFactsApi {
               .firstOrNull;
       if (productName == null) return null;
 
-      final brands = productData['brands'] as String?;
-      final categories = productData['categories'] as String?;
-      final quantity = productData['quantity'] as String?;
+      final brands = productData['brands'] is String
+          ? productData['brands'] as String
+          : null;
+      final categories = productData['categories'] is String
+          ? productData['categories'] as String
+          : null;
+      final quantity = productData['quantity'] is String
+          ? productData['quantity'] as String
+          : null;
 
-      // Tenta inferir unidade
-      ProductUnit unit = ProductUnit.un;
-      if (quantity != null) {
-        final qUpper = quantity.toUpperCase();
-        if (qUpper.contains('KG')) {
-          unit = ProductUnit.kg;
-        } else if (qUpper.contains('G')) {
-          unit = ProductUnit.g;
-        } else if (qUpper.contains('ML')) {
-          unit = ProductUnit.ml;
-        } else if (qUpper.contains('L')) {
-          unit = ProductUnit.l;
-        }
-      }
+      final unit =
+          NetContentParser.parseStored(quantity, ProductUnit.un)?.unit ??
+          ProductUnit.un;
 
       final now = DateTime.now().toUtc();
       return ProductModel(

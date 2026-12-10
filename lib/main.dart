@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/database/database_factory.dart';
+import 'core/security/branch_login.dart';
 import 'core/theme/app_theme.dart';
 import 'data/datasources/local/app_database.dart';
 import 'domain/services/notification_service.dart';
@@ -17,7 +18,8 @@ Future<void> main() async {
   initializeDatabaseFactory();
 
   // 1. Inicializa o banco de dados SQLite local com Migrations
-  await AppDatabase.instance.database;
+  if (branchLoginEnabled) await AppDatabase.instance.restoreSelectedDatabase();
+  if (!branchLoginEnabled) await AppDatabase.instance.database;
 
   // 2. Inicializa o serviço de notificações locais do Android
   await NotificationService.instance.initialize();
@@ -61,7 +63,9 @@ class SupermarketExpiryApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(authStateProvider, (_, next) {
-      if (!next.isLoading) {
+      if (!next.isLoading &&
+          next.asData?.value?.isMaster != true &&
+          (!branchLoginEnabled || next.asData?.value != null)) {
         ref.read(notificationRescheduleProvider).rescheduleAll();
       }
     });

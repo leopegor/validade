@@ -10,6 +10,7 @@ void main() {
   test('extrai nome e marca da resposta do Open Food Facts', () async {
     final client = MockClient((request) async {
       expect(request.url.path, contains('3017620422003'));
+      expect(request.url.queryParameters['product_type'], 'all');
       return Response(
         jsonEncode({
           'status': 1,
@@ -48,4 +49,34 @@ void main() {
 
     expect(product, isNull);
   });
+
+  test(
+    'recusa descrição de outra embalagem e prioriza o nome em português',
+    () async {
+      var returnedGtin = '7894900011517';
+      final api = OpenFoodFactsApi(
+        MockClient(
+          (request) async => Response(
+            jsonEncode({
+              'status': 1,
+              'product': {
+                'code': returnedGtin,
+                'product_name': 'Soft drink',
+                'product_name_pt': 'Refrigerante 350 ml',
+                'quantity': '350 ml',
+                'brands': [],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      );
+      expect(await api.fetchProductByGtin('7894900010039'), isNull);
+      returnedGtin = '7894900010039';
+      final product = await api.fetchProductByGtin('07894900010039');
+      expect(product?.name, 'Refrigerante 350 ml');
+      expect(product?.unit, ProductUnit.ml);
+    },
+  );
 }

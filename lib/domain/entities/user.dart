@@ -6,6 +6,7 @@ class User {
   final String fullName;
   final UserRole role;
   final bool isActive;
+  final bool isMaster;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -15,6 +16,7 @@ class User {
     required this.fullName,
     required this.role,
     this.isActive = true,
+    this.isMaster = false,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -37,6 +39,7 @@ class User {
       fullName: fullName ?? this.fullName,
       role: role ?? this.role,
       isActive: isActive ?? this.isActive,
+      isMaster: isMaster,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

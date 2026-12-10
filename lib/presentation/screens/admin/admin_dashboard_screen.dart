@@ -5,6 +5,7 @@ import '../../widgets/app_bottom_navigation_bar.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/security/branch_login.dart';
 import '../../routing/route_names.dart';
 
 class AdminDashboardScreen extends StatelessWidget {
@@ -22,7 +23,9 @@ class AdminDashboardScreen extends StatelessWidget {
             context,
             icon: Icons.people_alt_rounded,
             title: 'Gerenciar Funcionários',
-            subtitle: 'Cadastrar operadores, definir perfis e ativar/desativar contas',
+            subtitle: branchLoginEnabled
+                ? 'Consultar usuários e gerenciar os acessos permitidos'
+                : 'Cadastrar operadores, definir perfis e ativar/desativar contas',
             route: RouteNames.adminUsers,
           ),
           const SizedBox(height: 12),

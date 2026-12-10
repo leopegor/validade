@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/security/branch_login.dart';
 import '../providers/auth_provider.dart';
+import '../providers/central_consultation_provider.dart';
 import '../routing/route_names.dart';
 import 'app_bottom_navigation_bar.dart';
 import 'sync_status_indicator.dart';
@@ -25,7 +27,33 @@ class AppScaffold extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authUser = ref.watch(authStateProvider).value;
+    final canConsultCentrally =
+        ref.watch(centralConsultationAccessProvider).asData?.value == true;
     final isAdmin = authUser?.isAdmin ?? false;
+    final roleLabel = canConsultCentrally
+        ? 'Administração central'
+        : authUser?.isAdmin == true
+        ? (branchLoginEnabled ? 'Administrador da filial' : 'Administrador')
+        : authUser?.role.label;
+    final accountFields = [?authUser?.email, ?roleLabel];
+
+    Widget shortcut(
+      IconData icon,
+      String label,
+      String route, {
+      bool replace = false,
+    }) => ListTile(
+      leading: Icon(icon),
+      title: Text(label),
+      onTap: () {
+        Navigator.pop(context);
+        if (replace) {
+          context.go(route);
+        } else {
+          context.push(route);
+        }
+      },
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -60,7 +88,7 @@ class AppScaffold extends ConsumerWidget {
                 ),
               ),
               accountEmail: Text(
-                '${authUser?.email ?? ''} • ${authUser?.role.label ?? ''}',
+                accountFields.join(' • '),
                 style: const TextStyle(fontSize: 12),
               ),
               currentAccountPicture: CircleAvatar(
@@ -77,111 +105,73 @@ class AppScaffold extends ConsumerWidget {
                 ),
               ),
             ),
-            ListTile(
-              leading: const Icon(Icons.dashboard_rounded),
-              title: const Text('Dashboard'),
-              onTap: () {
-                Navigator.pop(context);
-                context.go(RouteNames.dashboard);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.qr_code_scanner_rounded),
-              title: const Text('Escanear Produto'),
-              onTap: () {
-                Navigator.pop(context);
-                context.push(RouteNames.scanner);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.inventory_2_rounded),
-              title: const Text('Catálogo de Produtos'),
-              onTap: () {
-                Navigator.pop(context);
-                context.go(RouteNames.productList);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.warning_amber_rounded),
-              title: const Text('Alertas de Validade'),
-              onTap: () {
-                Navigator.pop(context);
-                context.go(RouteNames.alertRecords);
-              },
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.dangerous_rounded,
-                color: AppColors.statusExpired,
+            if (!showBottomNav) ...[
+              const _DrawerSectionTitle('Operação'),
+              shortcut(
+                Icons.dashboard_outlined,
+                'Início',
+                RouteNames.dashboard,
+                replace: true,
               ),
-              title: const Text(
-                'Produtos Vencidos',
-                style: TextStyle(color: AppColors.statusExpired),
+              shortcut(
+                Icons.warning_amber_outlined,
+                'Alertas',
+                RouteNames.alertRecords,
+                replace: true,
               ),
-              onTap: () {
-                Navigator.pop(context);
-                context.go(RouteNames.expiredProducts);
-              },
-            ),
-            if (isAdmin) ...[
+              shortcut(
+                Icons.qr_code_scanner_rounded,
+                'Escanear',
+                RouteNames.scanner,
+              ),
+              shortcut(
+                Icons.inventory_2_outlined,
+                'Produtos',
+                RouteNames.productList,
+                replace: true,
+              ),
+              shortcut(
+                Icons.dangerous_outlined,
+                'Vencidos',
+                RouteNames.expiredProducts,
+                replace: true,
+              ),
               const Divider(),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Text(
-                  'PAINEL ADMINISTRATIVO',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textMuted,
-                    letterSpacing: 1,
-                  ),
-                ),
+            ],
+            if (canConsultCentrally) ...[
+              const _DrawerSectionTitle('Administração central'),
+              shortcut(
+                Icons.query_stats_outlined,
+                'Consulta central',
+                RouteNames.centralConsultation,
               ),
-              ListTile(
-                leading: const Icon(
-                  Icons.admin_panel_settings_rounded,
-                  color: AppColors.primary,
-                ),
-                title: const Text('Painel Geral Admin'),
-                onTap: () {
-                  Navigator.pop(context);
-                  context.push(RouteNames.adminDashboard);
-                },
+              shortcut(
+                Icons.business_outlined,
+                'Empresas e filiais',
+                RouteNames.centralCompanies,
               ),
-              ListTile(
-                leading: const Icon(Icons.people_rounded),
-                title: const Text('Gerenciar Funcionários'),
-                onTap: () {
-                  Navigator.pop(context);
-                  context.push(RouteNames.adminUsers);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.category_rounded),
-                title: const Text('Gerenciar Setores'),
-                onTap: () {
-                  Navigator.pop(context);
-                  context.push(RouteNames.adminSectors);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.tune_rounded),
-                title: const Text('Regras de Alerta'),
-                onTap: () {
-                  Navigator.pop(context);
-                  context.push(RouteNames.adminAlertRules);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.sync_rounded),
-                title: const Text('Sincronização & Fila'),
-                onTap: () {
-                  Navigator.pop(context);
-                  context.push(RouteNames.adminSync);
-                },
+              shortcut(
+                Icons.people_outline,
+                'Usuários e vínculos',
+                '${RouteNames.centralProvisioning}?tab=users',
               ),
             ],
-            const Divider(),
+            if (isAdmin) ...[
+              if (canConsultCentrally) const Divider(),
+              shortcut(
+                Icons.admin_panel_settings_outlined,
+                'Administração da filial',
+                RouteNames.adminDashboard,
+              ),
+            ],
+            if (canConsultCentrally || isAdmin) const Divider(),
+            const _DrawerSectionTitle('Sessão'),
+            if (branchLoginEnabled && authUser != null)
+              shortcut(
+                Icons.storefront_outlined,
+                'Trocar filial',
+                RouteNames.branchSwitch,
+              ),
             ListTile(
               leading: const Icon(
                 Icons.logout_rounded,
@@ -208,4 +198,20 @@ class AppScaffold extends ConsumerWidget {
           : null,
     );
   }
+}
+
+class _DrawerSectionTitle extends StatelessWidget {
+  const _DrawerSectionTitle(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: Text(
+      label,
+      style: Theme.of(context).textTheme.labelMedium
+          ?.copyWith(color: AppColors.textMuted, fontWeight: FontWeight.bold),
+    ),
+  );
 }

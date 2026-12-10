@@ -70,8 +70,9 @@ flutter test
 flutter run
 ```
 
-### Primeiro acesso em uma instalação nova
-Na tela de login, toque em **Primeiro acesso**, informe o PIN de implantação `04051631` e cadastre o administrador local. O cadastro é permitido apenas enquanto não houver usuários. Depois, abra **Administração → Usuários** para cadastrar a equipe.
+### Primeiro acesso
+
+O master entra com e-mail e senha e abre diretamente o painel central. No painel, cadastre o primeiro administrador da filial. O administrador da filial pode cadastrar operadores e conceder ou revogar o acesso deles à própria filial.
 
 ### Configuração do Supabase
 
@@ -81,7 +82,19 @@ flutter run --dart-define=SUPABASE_URL=https://seu-projeto.supabase.co \
             --dart-define=SUPABASE_PUBLISHABLE_KEY=sua-chave-publica
 ```
 
-`SUPABASE_ANON_KEY` continua aceito para configurações existentes. Para iniciar em modo exclusivamente local, use `flutter run --dart-define=SUPABASE_URL=`.
+`SUPABASE_ANON_KEY` continua aceito para configurações existentes. Para iniciar em modo exclusivamente local, use `flutter run --dart-define=BRANCH_LOGIN_ENABLED=false --dart-define=SUPABASE_URL=`.
+
+### Autenticação por filial
+
+O login por filial vem habilitado no app. Para testá-lo em outra instância, informe a URL e a chave pública dessa instância. O usuário entra com e-mail e senha. Se a conta tiver um único vínculo, o app abre a filial diretamente. Com mais de um vínculo, mostra as filiais autorizadas após a autenticação. Cada filial usa seu próprio SQLite e cursor de sincronização. Depois de entrar, use **Menu → Trocar filial** para escolher outro vínculo sem informar a senha novamente.
+
+O login usa o Supabase Auth e as funções autenticadas de consulta de vínculos e seleção de filial. Aplique as migrações do Supabase até `20261209080000_master_user_management.sql` no ambiente usado pelo app. Vínculos adicionais ficam em `user_branch_memberships`, com o papel de cada conta na filial.
+
+A recuperação por filial fica desativada por padrão. Quando o envio estiver configurado, habilite a tela com `--dart-define=BRANCH_RECOVERY_ENABLED=true`. A função usa `BRANCH_AUTH_RESEND_API_KEY` e `BRANCH_AUTH_RECOVERY_FROM` no servidor. Use destinatários de teste controlados e configure o e-mail de contato no perfil independentemente do identificador de e-mail usado pelo Supabase Auth. Mantenha as credenciais do servidor fora do aplicativo.
+
+### Cadastros da administração central
+
+Use **Empresas e filiais** para cadastrar uma empresa com a primeira filial ou adicionar uma filial a uma empresa existente. Em **Usuários e vínculos**, crie um usuário na empresa e filial selecionadas. O papel **Administrador** se aplica à filial selecionada. O cadastro usa a senha inicial informada e não envia e-mail. Na aba **Vínculos**, busque uma conta pelo e-mail e salve seu papel em outra filial sem criar um novo login. O painel central também permite revogar vínculos e consultar produtos e validades em modo somente leitura. Enquanto o envio de e-mails estiver adiado, redefina a senha do master manualmente no Supabase.
 
 ### Identificação de produtos pelo GTIN
 

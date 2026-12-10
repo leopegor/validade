@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/errors/failures.dart';
+import '../../core/security/branch_login.dart';
 import 'auth_provider.dart';
 
 import '../../domain/entities/sync_status.dart';
@@ -39,7 +40,25 @@ class SyncActions {
     }
 
     try {
+      final boundBranch = branchLoginEnabled
+          ? await _ref.read(authLocalDataSourceProvider).getBoundBranchId()
+          : null;
       await remoteAuth.signIn(user.email, password, expectedUserId: user.id);
+      if (branchLoginEnabled) {
+        try {
+          if (boundBranch == null) {
+            throw const AuthFailure(
+              'Entre novamente para escolher sua filial.',
+            );
+          }
+          await remoteAuth.selectLoginBranch(boundBranch);
+        } catch (_) {
+          await remoteAuth.signOut();
+          throw const AuthFailure(
+            'Não foi possível reconectar à filial atual.',
+          );
+        }
+      }
     } on AuthException catch (error) {
       throw AuthFailure(switch (error.code) {
         'invalid_credentials' =>

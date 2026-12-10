@@ -36,19 +36,22 @@ class OscbrGtinApi {
     final gtin = BarcodeValidator.normalize(rawGtin);
     if (!BarcodeValidator.isValidGtin(gtin) || !isConfigured) return null;
 
-    final token = await _getAccessToken();
-    if (token == null) return null;
+    final initialToken = await _getAccessToken();
+    if (initialToken == null) return null;
+    var token = initialToken;
 
     for (final version in const ['v4', 'v3']) {
       var response = await _getProduct(gtin, token, version);
       if (response?.statusCode == 401) {
         final renewed = await _getAccessToken(forceRefresh: true);
-        if (renewed == null) return null;
-        response = await _getProduct(gtin, renewed, version);
+        if (renewed == null || renewed == token) return null;
+        token = renewed;
+        response = await _getProduct(gtin, token, version);
       }
 
       final product = _parseProduct(response, gtin, version);
       if (product != null) return product;
+      if (response?.statusCode != 403) return null;
     }
     return null;
   }
@@ -66,6 +69,12 @@ class OscbrGtinApi {
 
     final productData = version == 'v4' ? _asMap(data['produto']) : data;
     if (productData == null) return null;
+
+    final returnedCode = _readString(productData['gtin'] ?? productData['ean']);
+    if (returnedCode.isNotEmpty &&
+        !BarcodeValidator.equivalentCodes(gtin).contains(returnedCode)) {
+      return null;
+    }
 
     final name =
         [
@@ -130,8 +139,7 @@ class OscbrGtinApi {
       return _accessToken;
     }
 
-    if (!forceRefresh &&
-        _refreshToken != null &&
+    if (_refreshToken != null &&
         _refreshExpiresAt != null &&
         now.isBefore(_refreshExpiresAt!.subtract(const Duration(minutes: 1)))) {
       final renewed = await _refreshAccessToken();
@@ -190,7 +198,7 @@ class OscbrGtinApi {
             uri,
             headers: {
               'Accept': 'application/json',
-              'Content-Length': '0',
+              'Content-Length': utf8.encode(body).length.toString(),
               'User-Agent': 'ValidadeSupermercado/1.0',
               ...headers,
             },

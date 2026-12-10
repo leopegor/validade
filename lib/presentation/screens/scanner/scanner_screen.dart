@@ -90,12 +90,16 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen> {
 
       if (externalProduct == null) {
         _showMessage(
-          'Produto não encontrado. Cadastre os dados manualmente.',
+          'Sem sugestão para este código. Preencha o nome do produto.',
           AppColors.statusExpired,
         );
         await context.push(
           RouteNames.productForm,
-          extra: {'initialGtin': barcode, 'continueToExpiration': true},
+          extra: {
+            'initialGtin': barcode,
+            'continueToExpiration': true,
+            'skipInitialGtinLookup': true,
+          },
         );
         return;
       }
